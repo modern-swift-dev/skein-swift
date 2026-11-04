@@ -52,18 +52,18 @@ import XCTest
         await scope.close()
     }
 
-    func testScopeActorGetResolvesAssistedScopedBindingsOfEveryIsolation() async throws {
-        // Skein has no public assisted scoped registrations, so scope the public assisted
-        // factory bindings to reach each assisted branch of scoped actor resolution.
+    func testScopeActorGetResolvesInheritedAssistedBindingsOfEveryIsolation() async throws {
+        // Scoped bindings are never assisted, so an assisted lookup in a scope resolves the
+        // application's assisted factory binding.
         let application = try SkeinApplication {
-            Module(bindings: [
-                scopedCopy(of: factory(Tagged.self, arguments: Int.self, qualifier: CoverageQualifier.main, provider: { _, value in
+            module {
+                factory(Tagged.self, arguments: Int.self, qualifier: CoverageQualifier.main, provider: { _, value in
                     Tagged(source: "main", value: value)
-                })),
-                scopedCopy(of: nonisolatedFactory(Tagged.self, arguments: Int.self, qualifier: CoverageQualifier.nonisolated, provider: { _, value in
+                })
+                nonisolatedFactory(Tagged.self, arguments: Int.self, qualifier: CoverageQualifier.nonisolated, provider: { _, value in
                     Tagged(source: "nonisolated", value: value)
-                })),
-                scopedCopy(of: actorFactory(
+                })
+                actorFactory(
                     Tagged.self,
                     arguments: Int.self,
                     isolatedTo: LifecycleTestActor.self,
@@ -71,8 +71,8 @@ import XCTest
                     provider: { @LifecycleTestActor _, value in
                         Tagged(source: "actor", value: value)
                     }
-                ))
-            ])
+                )
+            }
         }
         let scope = try application.createScope(CoverageScope.self, id: 2)
 
@@ -185,17 +185,6 @@ import XCTest
     }
 
     // MARK: Helpers
-
-    private func scopedCopy(of binding: Binding) -> Binding {
-        Binding(
-            key: binding.key,
-            lifetime: .scoped(type: ObjectIdentifier(CoverageScope.self), typeName: String(reflecting: CoverageScope.self)),
-            isolation: binding.isolation,
-            provider: binding.provider,
-            disposer: binding.disposer,
-            source: binding.source
-        )
-    }
 
     private func underlying(_ error: any Error) -> SkeinError? {
         (error as? SkeinResolutionError)?.underlying as? SkeinError

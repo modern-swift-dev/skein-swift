@@ -374,19 +374,14 @@ package final class Container: Resolver, @unchecked Sendable {
             switch binding.provider {
                 case let .mainActor(provider): value = try scope.resolve(key: key, binding: binding) { try provider(scope) }
                 case let .nonisolated(provider): value = try scope.resolve(key: key, binding: binding) { try provider(scope) }
-                case let .mainActorAssisted(provider):
-                    guard let arguments = arguments?.value else {
-                        throw missing(key)
-                    }
-                    value = try scope.resolve(key: key, binding: binding) { try provider(scope, arguments) }
-                case let .nonisolatedAssisted(provider):
-                    guard let arguments = arguments?.value else {
-                        throw missing(key)
-                    }
-                    value = try scope.resolve(key: key, binding: binding) { try provider(scope, arguments) }
-                case .customActor,
-                     .customActorAssisted:
+                case .customActor:
                     throw isolationError(key, required: "MainActor or nonisolated", actual: binding.isolation)
+                case .mainActorAssisted,
+                     .nonisolatedAssisted,
+                     .customActorAssisted:
+                    // Unreachable: no registration creates an assisted scoped binding, and an
+                    // assisted key never matches a scoped binding, so it resolves the root binding above.
+                    throw missing(key)
             }
             return try cast(value, to: type)
         } catch {
@@ -419,16 +414,15 @@ package final class Container: Resolver, @unchecked Sendable {
             let value: Any
             switch binding.provider {
                 case let .nonisolated(provider): value = try scope.resolve(key: key, binding: binding) { try provider(scope) }
-                case let .nonisolatedAssisted(provider):
-                    guard let arguments = arguments?.value else {
-                        throw missing(key)
-                    }
-                    value = try scope.resolve(key: key, binding: binding) { try provider(scope, arguments) }
                 case .mainActor,
-                     .mainActorAssisted,
-                     .customActor,
-                     .customActorAssisted:
+                     .customActor:
                     throw isolationError(key, required: "nonisolated", actual: binding.isolation)
+                case .mainActorAssisted,
+                     .nonisolatedAssisted,
+                     .customActorAssisted:
+                    // Unreachable: no registration creates an assisted scoped binding, and an
+                    // assisted key never matches a scoped binding, so it resolves the root binding above.
+                    throw missing(key)
             }
             return try cast(value, to: type)
         } catch {
@@ -470,36 +464,18 @@ package final class Container: Resolver, @unchecked Sendable {
                             try provider(resolver)
                         })
                     }.value
-                case let .mainActorAssisted(provider):
-                    guard let arguments = arguments?.value else {
-                        throw missing(key)
-                    }
-                    let boxedArguments = UncheckedProviderValue(value: arguments)
-                    let boxedBinding = UncheckedBinding(value: binding)
-                    value = try await MainActor.run {
-                        try UncheckedProviderValue(value: scope.resolve(key: key, binding: boxedBinding.value) {
-                            try provider(resolver, boxedArguments.value)
-                        })
-                    }.value
                 case let .nonisolated(provider):
                     value = try scope.resolve(key: key, binding: binding) { try provider(resolver) }
-                case let .nonisolatedAssisted(provider):
-                    guard let arguments = arguments?.value else {
-                        throw missing(key)
-                    }
-                    value = try scope.resolve(key: key, binding: binding) { try provider(resolver, arguments) }
                 case let .customActor(provider):
                     value = try await scope.resolveAsync(key: key, binding: binding) {
                         try await provider.invoke(resolver).value
                     }
-                case let .customActorAssisted(provider):
-                    guard let arguments = arguments?.value else {
-                        throw missing(key)
-                    }
-                    let boxed = UncheckedProviderValue(value: arguments)
-                    value = try await scope.resolveAsync(key: key, binding: binding) {
-                        try await provider.invoke(resolver, boxed).value
-                    }
+                case .mainActorAssisted,
+                     .nonisolatedAssisted,
+                     .customActorAssisted:
+                    // Unreachable: no registration creates an assisted scoped binding, and an
+                    // assisted key never matches a scoped binding, so it resolves the root binding above.
+                    throw missing(key)
             }
             return try cast(value, to: type)
         } catch let error as CancellationError where Task.isCancelled {
@@ -781,13 +757,9 @@ package final class Container: Resolver, @unchecked Sendable {
         var completed: Set<ValidationNodeIdentity> = []
         var active: Set<ValidationNodeIdentity> = []
         var path: [BindingKey] = []
+        // Eager roots with assisted arguments were already rejected when the container was created.
         for declared in declaredRoots {
             let root = declared.binding
-            if root.rootPolicy == .eager, root.key.argumentType != nil {
-                throw SkeinError.eagerAssistedRoot(
-                    type: root.key.typeName, qualifier: root.key.qualifier?.description
-                )
-            }
             try validate(
                 root.key, binding: root, parent: nil, path: &path, active: &active,
                 completed: &completed, opaque: &opaque
@@ -1052,7 +1024,7 @@ package final class Container: Resolver, @unchecked Sendable {
         path.append(key)
         defer { path.removeLast() }
         let candidates = entries[key]?.candidates ?? []
-        guard let binding = binding ?? validationBinding(from: candidates, parent: parent) else {
+        guard let binding = binding ?? parent.flatMap({ validationBinding(from: candidates, parent: $0) }) else {
             throw GraphValidationError.missingBinding(
                 type: key.typeName, qualifier: key.qualifier?.description, path: path.map(\.description)
             )
@@ -1107,16 +1079,13 @@ package final class Container: Resolver, @unchecked Sendable {
         completed.insert(identity)
     }
 
-    private func validationBinding(from candidates: [Binding], parent: Binding?) -> Binding? {
-        guard let parent else {
-            return candidates.first(where: \.lifetime.isRoot) ?? candidates.first
-        }
+    private func validationBinding(from candidates: [Binding], parent: Binding) -> Binding? {
         switch parent.lifetime {
             case .single,
                  .factory:
-                return candidates.first(where: \.lifetime.isRoot) ?? candidates.first
+                candidates.first(where: \.lifetime.isRoot) ?? candidates.first
             case let .scoped(scopeType, _):
-                return candidates.first {
+                candidates.first {
                     if case let .scoped(type, _) = $0.lifetime {
                         type == scopeType
                     } else {
