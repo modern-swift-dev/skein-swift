@@ -33,6 +33,8 @@ package final class Container: Resolver, @unchecked Sendable {
     private struct InFlight: @unchecked Sendable {
         let identity: AsyncCreationIdentity
         let task: Task<UncheckedProviderValue, Error>
+        /// Delivers the creation's result to waiters, which can stop waiting when cancelled.
+        let result: SharedCreationResult<UncheckedProviderValue>
         let disposer: BindingDisposer?
     }
 
@@ -604,16 +606,24 @@ package final class Container: Resolver, @unchecked Sendable {
                 let identity = AsyncCreationIdentity(
                     context: ObjectIdentifier(self), token: token, key: key
                 )
+                let result = SharedCreationResult<UncheckedProviderValue>()
                 let task = Task.detached { [self] in
-                    try await AsyncCreationContext.$current.withValue(identity) {
-                        try await ResolutionContext.$trace.withValue(captured) {
-                            let value = UncheckedProviderValue(value: try await provider())
-                            recordAsyncSingletonCompletion(key: key, token: token, value: value)
-                            return value
+                    do {
+                        let value = try await AsyncCreationContext.$current.withValue(identity) {
+                            try await ResolutionContext.$trace.withValue(captured) {
+                                let value = UncheckedProviderValue(value: try await provider())
+                                recordAsyncSingletonCompletion(key: key, token: token, value: value)
+                                return value
+                            }
                         }
+                        result.complete(with: .success(value))
+                        return value
+                    } catch {
+                        result.complete(with: .failure(error))
+                        throw error
                     }
                 }
-                let inFlight = InFlight(identity: identity, task: task, disposer: binding.disposer)
+                let inFlight = InFlight(identity: identity, task: task, result: result, disposer: binding.disposer)
                 asyncSingletons[key] = .inFlight(inFlight)
                 return .inFlight(inFlight)
             }
@@ -624,7 +634,7 @@ package final class Container: Resolver, @unchecked Sendable {
                     defer { endAsyncWait(waitEdge) }
                     // A cancelled waiter stops waiting at once, while the shared
                     // creation keeps running and is still cached for other waiters.
-                    switch try await inFlight.task.resultUnlessCancelled() {
+                    switch try await inFlight.result.value() {
                         case let .success(value):
                             return try finishAsyncSingleton(key: key, inFlight: inFlight, value: value).value
                         case let .failure(error):

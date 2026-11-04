@@ -8,6 +8,7 @@
 - A view using `SkeinState` or `SkeinStateObject` is no longer re-evaluated every time its parent updates. The wrappers' storage previously looked like a new input to SwiftUI on every parent update, which defeated SwiftUI's unchanged-input check.
 - Nested resolution no longer copies the whole dependency path at every level. Factory resolution is about 15% faster.
 - In DEBUG builds, `SkeinState` and `SkeinStateObject` no longer build a `String(reflecting:)` description of `Equatable` assisted arguments or of qualifiers every time the wrapper is created. They compare them with `==` instead to detect ignored input changes. Other arguments are still compared by description.
+- Waiting for a shared custom-actor single or scoped creation no longer starts a helper task per waiter. A cancelled waiter no longer leaves a task running until the creation finishes.
 
 ## 1.1.0 (2026-10-31)
 
