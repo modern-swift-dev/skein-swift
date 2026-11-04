@@ -717,6 +717,22 @@ package final class Container: Resolver, @unchecked Sendable {
         }
     }
 
+    /// Runs an operation while holding the application's lock.
+    ///
+    /// Skein takes its locks in one order: the application's lock before any scope's lock. A scope
+    /// creates services under both, in that order, so it cannot deadlock with a root provider that
+    /// resolves through the scope while already holding the application's lock. The lock is
+    /// recursive, so `body` may resolve root bindings.
+    ///
+    /// - Parameter body: The operation to run.
+    /// - Returns: The result of `body`.
+    /// - Throws: The error thrown by `body`.
+    package func withApplicationLock<Result>(_ body: () throws -> Result) rethrows -> Result {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+
     /// Frees a scope's `(kind, ID)` slot because the scope has begun closing.
     ///
     /// A replacement scope with the same kind and ID can be created immediately. The container

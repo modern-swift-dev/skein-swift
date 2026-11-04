@@ -4,6 +4,7 @@
 
 ### Fixes
 
+- A single or factory provider that resolves through a scope no longer deadlocks when another thread creates a service in that scope or closes it. Skein now always takes the application's lock before a scope's lock, so creating a scoped service also holds the application's lock. Returning an already-created scoped service still uses only the scope's lock.
 - The synchronous `startSkeinIfNeeded` no longer replaces an application that its own builder installed. It now keeps that application and returns `false`.
 
 ### Performance
