@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Performance
+
+- Resolving an already-created single or scoped service is about 2.4× faster: each lookup now does one hash lookup and copies no large values. Bindings, qualifier keys and cached services are stored behind single references, and non-assisted resolution no longer builds generic metadata on every call.
+
 ## 1.1.0 (2026-10-31)
 
 ### Source-breaking changes

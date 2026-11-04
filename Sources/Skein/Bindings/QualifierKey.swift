@@ -1,5 +1,9 @@
 /// A type-erased, hashable qualifier identity.
-package struct QualifierKey: Hashable, @unchecked Sendable {
+///
+/// A final class rather than a struct so that copying or comparing an optional qualifier inside
+/// ``BindingKey`` costs a reference count instead of copying an `AnyHashable` existential on every
+/// lookup. Its stored properties are immutable.
+package final class QualifierKey: Hashable, @unchecked Sendable {
     private let qualifierType: Any.Type
 
     /// The concrete qualifier type identity.
@@ -24,7 +28,7 @@ package struct QualifierKey: Hashable, @unchecked Sendable {
     }
 
     /// Compares the concrete qualifier type and value.
-    package static func == (lhs: Self, rhs: Self) -> Bool {
+    package static func == (lhs: QualifierKey, rhs: QualifierKey) -> Bool {
         lhs.type == rhs.type && lhs.value == rhs.value
     }
 

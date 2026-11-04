@@ -1,23 +1,88 @@
 /// A dependency registration created by one of Skein's registration functions.
 public struct Binding {
+    /// The immutable fields of a binding, boxed so that copying a binding retains one reference.
+    ///
+    /// Resolution copies bindings on every lookup, so a single box keeps that copy cheap.
+    private final class Storage {
+        let key: BindingKey
+        let lifetime: BindingLifetime
+        let isolation: BindingIsolation
+        let provider: BindingProvider
+        let disposer: BindingDisposer?
+        let source: SkeinSourceLocation
+        let dependencies: [BindingDependency]?
+        let rootPolicy: RootPolicy?
+        let rootSource: SkeinSourceLocation?
+
+        init(
+            key: BindingKey,
+            lifetime: BindingLifetime,
+            isolation: BindingIsolation,
+            provider: BindingProvider,
+            disposer: BindingDisposer?,
+            source: SkeinSourceLocation,
+            dependencies: [BindingDependency]?,
+            rootPolicy: RootPolicy?,
+            rootSource: SkeinSourceLocation?
+        ) {
+            self.key = key
+            self.lifetime = lifetime
+            self.isolation = isolation
+            self.provider = provider
+            self.disposer = disposer
+            self.source = source
+            self.dependencies = dependencies
+            self.rootPolicy = rootPolicy
+            self.rootSource = rootSource
+        }
+    }
+
+    private let storage: Storage
+
     /// The lookup key for the registered service.
-    package let key: BindingKey
+    package var key: BindingKey {
+        storage.key
+    }
+
     /// The caching lifetime of the service.
-    package let lifetime: BindingLifetime
+    package var lifetime: BindingLifetime {
+        storage.lifetime
+    }
+
     /// The isolation on which the provider executes.
-    package let isolation: BindingIsolation
+    package var isolation: BindingIsolation {
+        storage.isolation
+    }
+
     /// The type-erased provider callback.
-    package let provider: BindingProvider
+    package var provider: BindingProvider {
+        storage.provider
+    }
+
     /// The optional type-erased disposal callback.
-    package let disposer: BindingDisposer?
+    package var disposer: BindingDisposer? {
+        storage.disposer
+    }
+
     /// The source location of the registration.
-    package let source: SkeinSourceLocation
+    package var source: SkeinSourceLocation {
+        storage.source
+    }
+
     /// `nil` means opaque; an empty array means a known leaf.
-    package let dependencies: [BindingDependency]?
+    package var dependencies: [BindingDependency]? {
+        storage.dependencies
+    }
+
     /// The validation policy when this binding is an application root.
-    package let rootPolicy: RootPolicy?
+    package var rootPolicy: RootPolicy? {
+        storage.rootPolicy
+    }
+
     /// The source location at which this binding was declared a root.
-    package let rootSource: SkeinSourceLocation?
+    package var rootSource: SkeinSourceLocation? {
+        storage.rootSource
+    }
 
     /// Creates a dependency binding.
     ///
@@ -42,15 +107,17 @@ public struct Binding {
         rootPolicy: RootPolicy? = nil,
         rootSource: SkeinSourceLocation? = nil
     ) {
-        self.key = key
-        self.lifetime = lifetime
-        self.isolation = isolation
-        self.provider = provider
-        self.disposer = disposer
-        self.source = source
-        self.dependencies = dependencies
-        self.rootPolicy = rootPolicy
-        self.rootSource = rootSource
+        storage = Storage(
+            key: key,
+            lifetime: lifetime,
+            isolation: isolation,
+            provider: provider,
+            disposer: disposer,
+            source: source,
+            dependencies: dependencies,
+            rootPolicy: rootPolicy,
+            rootSource: rootSource
+        )
     }
 
     /// Declares this binding as a structural or eager root.

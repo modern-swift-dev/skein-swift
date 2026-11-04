@@ -10,12 +10,24 @@ package final class Container: Resolver, @unchecked Sendable {
     /// A resolved service and the disposer associated with its binding.
     ///
     /// Access to the type-erased value must continue to respect the binding's isolation.
-    package struct CachedInstance: @unchecked Sendable {
+    /// A final class so that returning a cached service retains one reference instead of copying
+    /// the value existential and the disposer on every lookup. Its stored properties are immutable.
+    package final class CachedInstance: @unchecked Sendable {
         /// The resolved service value.
         package let value: Any
 
         /// The disposer to invoke when the owning container or scope closes, if any.
         package let disposer: BindingDisposer?
+
+        /// Creates a cached instance.
+        ///
+        /// - Parameters:
+        ///   - value: The resolved service value.
+        ///   - disposer: The disposer to invoke when the owner closes, if any.
+        package init(value: Any, disposer: BindingDisposer?) {
+            self.value = value
+            self.disposer = disposer
+        }
     }
 
     private struct InFlight: @unchecked Sendable {
@@ -34,10 +46,41 @@ package final class Container: Resolver, @unchecked Sendable {
         let order: UInt64
     }
 
+    /// The bindings registered under one key, indexed so a resolution needs a single lookup.
+    ///
+    /// The cached synchronous single is stored here as well. It is guarded by the container's lock.
+    private final class BindingEntry {
+        /// Every binding for the key in registration order, as graph validation expects.
+        let candidates: [Binding]
+        /// The single or factory binding, if any.
+        let root: Binding?
+        /// Scoped bindings by scope kind.
+        let scoped: [ObjectIdentifier: Binding]
+        /// The created service of a synchronous single binding.
+        var single: CachedInstance?
+
+        init(candidates: [Binding]) {
+            self.candidates = candidates
+            root = candidates.first(where: \.lifetime.isRoot)
+            var scoped: [ObjectIdentifier: Binding] = [:]
+            for binding in candidates {
+                if case let .scoped(scopeType, _) = binding.lifetime, scoped[scopeType] == nil {
+                    scoped[scopeType] = binding
+                }
+            }
+            self.scoped = scoped
+        }
+    }
+
+    /// A declared root and the entry that caches it.
+    private struct DeclaredRoot {
+        let binding: Binding
+        let entry: BindingEntry
+    }
+
     private let lock = NSRecursiveLock()
-    private let bindings: [BindingKey: [Binding]]
-    private let declaredRoots: [Binding]
-    private var singletons: [BindingKey: CachedInstance] = [:]
+    private let entries: [BindingKey: BindingEntry]
+    private let declaredRoots: [DeclaredRoot]
     private var asyncSingletons: [BindingKey: AsyncSingletonState] = [:]
     private var completedInstances: [CachedInstance] = []
     private var asyncWaitEdges: [AsyncCreationIdentity: Set<AsyncCreationIdentity>] = [:]
@@ -100,8 +143,11 @@ package final class Container: Resolver, @unchecked Sendable {
                 }
             }
         }
-        bindings = collected
-        declaredRoots = roots
+        let entries = collected.mapValues(BindingEntry.init)
+        self.entries = entries
+        declaredRoots = roots.compactMap { binding in
+            entries[binding.key].map { DeclaredRoot(binding: binding, entry: $0) }
+        }
     }
 
     /// Resolves a service from a root binding on the main actor.
@@ -115,7 +161,7 @@ package final class Container: Resolver, @unchecked Sendable {
         _ type: Service.Type,
         qualifier: (any SkeinQualifier)?
     ) throws -> Service {
-        try resolveMainActor(type, qualifier: qualifier, arguments: Never?.none)
+        try resolveMainActor(type, qualifier: qualifier, arguments: nil)
     }
 
     /// Resolves an assisted service from a root binding on the main actor.
@@ -131,7 +177,7 @@ package final class Container: Resolver, @unchecked Sendable {
         arguments: some Any,
         qualifier: (any SkeinQualifier)?
     ) throws -> Service {
-        try resolveMainActor(type, qualifier: qualifier, arguments: Optional(arguments))
+        try resolveMainActor(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
     }
 
     /// Resolves a sendable service from a nonisolated root binding.
@@ -145,7 +191,7 @@ package final class Container: Resolver, @unchecked Sendable {
         _ type: Service.Type,
         qualifier: (any SkeinQualifier)?
     ) throws -> Service {
-        try resolveNonisolated(type, qualifier: qualifier, arguments: Never?.none)
+        try resolveNonisolated(type, qualifier: qualifier, arguments: nil)
     }
 
     /// Resolves an assisted sendable service from a nonisolated root binding.
@@ -161,7 +207,7 @@ package final class Container: Resolver, @unchecked Sendable {
         arguments: some Sendable,
         qualifier: (any SkeinQualifier)?
     ) throws -> Service {
-        try resolveNonisolated(type, qualifier: qualifier, arguments: Optional(arguments))
+        try resolveNonisolated(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
     }
 
     /// Resolves a sendable service from a root binding using its required actor isolation.
@@ -175,7 +221,7 @@ package final class Container: Resolver, @unchecked Sendable {
         _ type: Service.Type,
         qualifier: (any SkeinQualifier)?
     ) async throws -> Service {
-        try await resolveActor(type, qualifier: qualifier, arguments: Never?.none)
+        try await resolveActor(type, qualifier: qualifier, arguments: nil)
     }
 
     /// Resolves an assisted sendable service using its root binding's required actor isolation.
@@ -191,7 +237,7 @@ package final class Container: Resolver, @unchecked Sendable {
         arguments: some Sendable,
         qualifier: (any SkeinQualifier)?
     ) async throws -> Service {
-        try await resolveActor(type, qualifier: qualifier, arguments: Optional(arguments))
+        try await resolveActor(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
     }
 
     /// Resolves a root binding compatible with main-actor access.
@@ -199,33 +245,33 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Parameters:
     ///   - type: The service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
-    ///   - arguments: Assisted arguments whose static type selects the binding, or `nil` for a non-assisted binding.
+    ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, isolation, or type-mismatch error, or an error from the provider.
-    @MainActor package func resolveMainActor<Service, Arguments>(
+    @MainActor package func resolveMainActor<Service>(
         _ type: Service.Type,
         qualifier: (any SkeinQualifier)?,
-        arguments: Arguments?
+        arguments: AssistedArguments?
     ) throws -> Service {
-        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments.map { _ in Arguments.self })
+        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
-            let binding = try rootBinding(for: key)
+            let (entry, binding) = try rootBinding(for: key)
             let value: Any
             switch binding.provider {
                 case let .mainActor(provider):
-                    value = try resolveSynchronousRoot(key: key, binding: binding) { try provider(self) }
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self) }
                 case let .nonisolated(provider):
-                    value = try resolveSynchronousRoot(key: key, binding: binding) { try provider(self) }
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self) }
                 case let .mainActorAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
-                    value = try resolveSynchronousRoot(key: key, binding: binding) { try provider(self, arguments) }
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self, arguments) }
                 case let .nonisolatedAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
-                    value = try resolveSynchronousRoot(key: key, binding: binding) { try provider(self, arguments) }
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self, arguments) }
                 case .customActor,
                      .customActorAssisted:
                     throw isolationError(key, required: "MainActor or nonisolated", actual: binding.isolation)
@@ -241,26 +287,26 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Parameters:
     ///   - type: The sendable service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
-    ///   - arguments: Assisted arguments whose static type selects the binding, or `nil` for a non-assisted binding.
+    ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, isolation, or type-mismatch error, or an error from the provider.
-    package func resolveNonisolated<Service: Sendable, Arguments: Sendable>(
+    package func resolveNonisolated<Service: Sendable>(
         _ type: Service.Type,
         qualifier: (any SkeinQualifier)?,
-        arguments: Arguments?
+        arguments: AssistedArguments?
     ) throws -> Service {
-        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments.map { _ in Arguments.self })
+        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
-            let binding = try rootBinding(for: key)
+            let (entry, binding) = try rootBinding(for: key)
             let value: Any
             switch binding.provider {
                 case let .nonisolated(provider):
-                    value = try resolveSynchronousRoot(key: key, binding: binding) { try provider(self) }
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self) }
                 case let .nonisolatedAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
-                    value = try resolveSynchronousRoot(key: key, binding: binding) { try provider(self, arguments) }
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self, arguments) }
                 case .mainActor,
                      .mainActorAssisted,
                      .customActor,
@@ -280,18 +326,18 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Parameters:
     ///   - type: The sendable service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
-    ///   - arguments: Assisted arguments whose static type selects the binding, or `nil` for a non-assisted binding.
+    ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution or type-mismatch error, an error from the provider, or `CancellationError`.
-    package func resolveActor<Service: Sendable, Arguments: Sendable>(
+    package func resolveActor<Service: Sendable>(
         _ type: Service.Type,
         qualifier: (any SkeinQualifier)?,
-        arguments: Arguments?
+        arguments: AssistedArguments?
     ) async throws -> Service {
-        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments.map { _ in Arguments.self })
+        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
-            let binding = try rootBinding(for: key)
-            let value = try await resolveAnyActor(key: key, binding: binding, arguments: arguments)
+            let (entry, binding) = try rootBinding(for: key)
+            let value = try await resolveAnyActor(key: key, entry: entry, binding: binding, arguments: arguments?.value)
             return try cast(value, to: type)
         } catch let error as CancellationError where Task.isCancelled {
             throw error
@@ -306,14 +352,14 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - scope: The scope in which to resolve the binding.
     ///   - type: The service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
-    ///   - arguments: Assisted arguments whose static type selects the binding, or `nil` for a non-assisted binding.
+    ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, isolation, scope-lifecycle, or type-mismatch error, or an error from the provider.
-    @MainActor package func resolveMainActorInScope<Kind: SkeinScope, Service, Arguments>(
+    @MainActor package func resolveMainActorInScope<Kind: SkeinScope, Service>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: (any SkeinQualifier)?, arguments: Arguments?
+        qualifier: (any SkeinQualifier)?, arguments: AssistedArguments?
     ) throws -> Service {
-        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments.map { _ in Arguments.self })
+        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
             try scope.ensureActive()
             let binding = try scopedBinding(for: key, scopeType: ObjectIdentifier(Kind.self))
@@ -327,12 +373,12 @@ package final class Container: Resolver, @unchecked Sendable {
                 case let .mainActor(provider): value = try scope.resolve(key: key, binding: binding) { try provider(scope) }
                 case let .nonisolated(provider): value = try scope.resolve(key: key, binding: binding) { try provider(scope) }
                 case let .mainActorAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
                     value = try scope.resolve(key: key, binding: binding) { try provider(scope, arguments) }
                 case let .nonisolatedAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
                     value = try scope.resolve(key: key, binding: binding) { try provider(scope, arguments) }
@@ -352,14 +398,14 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - scope: The scope in which to resolve the binding.
     ///   - type: The sendable service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
-    ///   - arguments: Assisted arguments whose static type selects the binding, or `nil` for a non-assisted binding.
+    ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, isolation, scope-lifecycle, or type-mismatch error, or an error from the provider.
-    package func resolveNonisolatedInScope<Kind: SkeinScope, Service: Sendable, Arguments: Sendable>(
+    package func resolveNonisolatedInScope<Kind: SkeinScope, Service: Sendable>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: (any SkeinQualifier)?, arguments: Arguments?
+        qualifier: (any SkeinQualifier)?, arguments: AssistedArguments?
     ) throws -> Service {
-        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments.map { _ in Arguments.self })
+        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
             try scope.ensureActive()
             let binding = try scopedBinding(for: key, scopeType: ObjectIdentifier(Kind.self))
@@ -372,7 +418,7 @@ package final class Container: Resolver, @unchecked Sendable {
             switch binding.provider {
                 case let .nonisolated(provider): value = try scope.resolve(key: key, binding: binding) { try provider(scope) }
                 case let .nonisolatedAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
                     value = try scope.resolve(key: key, binding: binding) { try provider(scope, arguments) }
@@ -396,14 +442,14 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - scope: The scope in which to resolve the binding.
     ///   - type: The sendable service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
-    ///   - arguments: Assisted arguments whose static type selects the binding, or `nil` for a non-assisted binding.
+    ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, scope-lifecycle, or type-mismatch error, an error from the provider, or `CancellationError`.
-    package func resolveActorInScope<Kind: SkeinScope, Service: Sendable, Arguments: Sendable>(
+    package func resolveActorInScope<Kind: SkeinScope, Service: Sendable>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: (any SkeinQualifier)?, arguments: Arguments?
+        qualifier: (any SkeinQualifier)?, arguments: AssistedArguments?
     ) async throws -> Service {
-        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments.map { _ in Arguments.self })
+        let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
             try scope.ensureActive()
             let binding = try scopedBinding(for: key, scopeType: ObjectIdentifier(Kind.self))
@@ -423,7 +469,7 @@ package final class Container: Resolver, @unchecked Sendable {
                         })
                     }.value
                 case let .mainActorAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
                     let boxedArguments = UncheckedProviderValue(value: arguments)
@@ -436,7 +482,7 @@ package final class Container: Resolver, @unchecked Sendable {
                 case let .nonisolated(provider):
                     value = try scope.resolve(key: key, binding: binding) { try provider(resolver) }
                 case let .nonisolatedAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
                     value = try scope.resolve(key: key, binding: binding) { try provider(resolver, arguments) }
@@ -445,7 +491,7 @@ package final class Container: Resolver, @unchecked Sendable {
                         try await provider.invoke(resolver).value
                     }
                 case let .customActorAssisted(provider):
-                    guard let arguments else {
+                    guard let arguments = arguments?.value else {
                         throw missing(key)
                     }
                     let boxed = UncheckedProviderValue(value: arguments)
@@ -462,14 +508,15 @@ package final class Container: Resolver, @unchecked Sendable {
     }
 
     private func resolveAnyActor(
-        key: BindingKey, binding: Binding, arguments: Any?
+        key: BindingKey, entry: BindingEntry, binding: Binding, arguments: Any?
     ) async throws -> Any {
         let resolver: any Resolver = self
         switch binding.provider {
             case let .mainActor(provider):
-                let boxedBinding = UncheckedBinding(value: binding)
                 return try await MainActor.run {
-                    try UncheckedProviderValue(value: resolveSynchronousRoot(key: key, binding: boxedBinding.value) {
+                    // Looked up again on the main actor because entries and bindings are not Sendable.
+                    let (entry, binding) = try rootBinding(for: key)
+                    return try UncheckedProviderValue(value: resolveSynchronousRoot(key: key, entry: entry, binding: binding) {
                         try provider(resolver)
                     })
                 }.value
@@ -478,19 +525,20 @@ package final class Container: Resolver, @unchecked Sendable {
                     throw missing(key)
                 }
                 let boxed = UncheckedProviderValue(value: arguments)
-                let boxedBinding = UncheckedBinding(value: binding)
                 return try await MainActor.run {
-                    try UncheckedProviderValue(value: resolveSynchronousRoot(key: key, binding: boxedBinding.value) {
+                    // Looked up again on the main actor because entries and bindings are not Sendable.
+                    let (entry, binding) = try rootBinding(for: key)
+                    return try UncheckedProviderValue(value: resolveSynchronousRoot(key: key, entry: entry, binding: binding) {
                         try provider(resolver, boxed.value)
                     })
                 }.value
             case let .nonisolated(provider):
-                return try resolveSynchronousRoot(key: key, binding: binding) { try provider(resolver) }
+                return try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(resolver) }
             case let .nonisolatedAssisted(provider):
                 guard let arguments else {
                     throw missing(key)
                 }
-                return try resolveSynchronousRoot(key: key, binding: binding) { try provider(resolver, arguments) }
+                return try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(resolver, arguments) }
             case let .customActor(provider):
                 return try await resolveAsyncRoot(key: key, binding: binding) { try await provider.invoke(resolver).value }
             case let .customActorAssisted(provider):
@@ -505,18 +553,18 @@ package final class Container: Resolver, @unchecked Sendable {
     }
 
     private func resolveSynchronousRoot(
-        key: BindingKey, binding: Binding, provider: () throws -> Any
+        key: BindingKey, entry: BindingEntry, binding: Binding, provider: () throws -> Any
     ) throws -> Any {
         lock.lock()
         defer { lock.unlock() }
         try ensureActive()
-        if case .single = binding.lifetime, let cached = singletons[key] {
+        if let cached = entry.single {
             return cached.value
         }
         let value = try withResolution(of: key, context: ObjectIdentifier(self), source: binding.source, provider)
         if case .single = binding.lifetime {
             let cached = CachedInstance(value: value, disposer: binding.disposer)
-            singletons[key] = cached
+            entry.single = cached
             completedInstances.append(cached)
         }
         return value
@@ -667,12 +715,7 @@ package final class Container: Resolver, @unchecked Sendable {
                 throw SkeinError.duplicateScope(scope: identity.typeName, id: identity.idDescription)
             }
             let key = BindingKey(serviceType, qualifier: qualifier)
-            guard let binding = bindings[key]?.first(where: {
-                if case let .scoped(scopeType, _) = $0.lifetime {
-                    return scopeType == ObjectIdentifier(type)
-                }
-                return false
-            }) else {
+            guard let binding = entries[key]?.scoped[ObjectIdentifier(type)] else {
                 throw missing(key)
             }
             let scope = SkeinScopeInstance<Kind>(
@@ -728,7 +771,8 @@ package final class Container: Resolver, @unchecked Sendable {
         var completed: Set<ValidationNodeIdentity> = []
         var active: Set<ValidationNodeIdentity> = []
         var path: [BindingKey] = []
-        for root in declaredRoots {
+        for declared in declaredRoots {
+            let root = declared.binding
             if root.rootPolicy == .eager, root.key.argumentType != nil {
                 throw SkeinError.eagerAssistedRoot(
                     type: root.key.typeName, qualifier: root.key.qualifier?.description
@@ -748,9 +792,9 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A graph configuration, resolution, provider, or cancellation error.
     package func validateDeclaredRootsAndStart() async throws -> GraphValidationReport {
         let report = try validateGraph()
-        for binding in declaredRoots where binding.rootPolicy == .eager {
+        for root in declaredRoots where root.binding.rootPolicy == .eager {
             try Task.checkCancellation()
-            _ = try await resolveAnyActor(key: binding.key, binding: binding, arguments: nil)
+            _ = try await resolveAnyActor(key: root.binding.key, entry: root.entry, binding: root.binding, arguments: nil)
         }
         return report
     }
@@ -795,7 +839,9 @@ package final class Container: Resolver, @unchecked Sendable {
                 _ = try? await inFlight.task.value
             }
             var completed = lock.withLock {
-                singletons.removeAll()
+                for entry in entries.values {
+                    entry.single = nil
+                }
                 asyncSingletons.removeAll()
                 defer { completedInstances.removeAll() }
                 return completedInstances
@@ -940,11 +986,11 @@ package final class Container: Resolver, @unchecked Sendable {
         return resolved
     }
 
-    private func rootBinding(for key: BindingKey) throws -> Binding {
-        guard let binding = bindings[key]?.first(where: \.lifetime.isRoot) else {
+    private func rootBinding(for key: BindingKey) throws -> (entry: BindingEntry, binding: Binding) {
+        guard let entry = entries[key], let binding = entry.root else {
             throw missing(key)
         }
-        return binding
+        return (entry, binding)
     }
 
     private func scopedBinding(for key: BindingKey, scopeType: ObjectIdentifier) throws -> Binding {
@@ -955,17 +1001,14 @@ package final class Container: Resolver, @unchecked Sendable {
     }
 
     private func preferredBinding(for key: BindingKey, scopeType: ObjectIdentifier) -> Binding? {
-        let candidates = bindings[key] ?? []
-        return candidates.first {
-            if case let .scoped(type, _) = $0.lifetime {
-                return type == scopeType
-            }
-            return false
-        } ?? candidates.first(where: \.lifetime.isRoot)
+        guard let entry = entries[key] else {
+            return nil
+        }
+        return entry.scoped[scopeType] ?? entry.root
     }
 
     private func rootSource(for key: BindingKey) -> SkeinSourceLocation? {
-        bindings[key]?.first(where: \.lifetime.isRoot)?.source
+        entries[key]?.root?.source
     }
 
     private func resolutionError(
@@ -998,7 +1041,7 @@ package final class Container: Resolver, @unchecked Sendable {
     ) throws {
         path.append(key)
         defer { path.removeLast() }
-        let candidates = bindings[key] ?? []
+        let candidates = entries[key]?.candidates ?? []
         guard let binding = binding ?? validationBinding(from: candidates, parent: parent) else {
             throw GraphValidationError.missingBinding(
                 type: key.typeName, qualifier: key.qualifier?.description, path: path.map(\.description)
