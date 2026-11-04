@@ -60,10 +60,13 @@
         struct SessionProbe: View {
             @SkeinStateObject<SessionModel> private var model: SessionModel?
             let recorder: Recorder
+            /// An input that changes on demand, so a test can make SwiftUI update this view.
+            let revision: Int
 
-            init(recorder: Recorder, state: SkeinStateObject<SessionModel> = .resolving(in: SessionScope.self)) {
+            init(recorder: Recorder, revision: Int = 0, state: SkeinStateObject<SessionModel> = .resolving(in: SessionScope.self)) {
                 _model = state
                 self.recorder = recorder
+                self.revision = revision
             }
 
             var body: some View {
@@ -345,8 +348,8 @@
             controls.application = application
             let recorder = Recorder()
             // Seeding a type with no scoped binding makes scope creation fail.
-            let host = TestViewHost(rootView: ControlledHost(controls: controls) { _ in
-                SessionProbe(recorder: recorder)
+            let host = TestViewHost(rootView: ControlledHost(controls: controls) { controls in
+                SessionProbe(recorder: recorder, revision: controls.tick)
                     .skeinScope(SessionScope.self, id: 7, seeding: "unbound", as: String.self)
             })
             defer { host.close() }

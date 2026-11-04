@@ -18,7 +18,7 @@
                 }
                 return model
             }
-            let state = ResolutionState(request: request, wrapperName: "Test")
+            let state = ResolutionState<Model>(wrapperName: "Test")
 
             state.resolveIfNeeded(environment: emptyEnvironment, request: request)
             XCTAssertNil(state.model)
@@ -37,7 +37,7 @@
                 attempts += 1
                 throw failure
             }
-            let state = ResolutionState(request: request, wrapperName: "Test")
+            let state = ResolutionState<Model>(wrapperName: "Test")
 
             state.resolveIfNeeded(environment: emptyEnvironment, request: request)
             state.resolveIfNeeded(environment: emptyEnvironment, request: request)

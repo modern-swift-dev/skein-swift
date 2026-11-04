@@ -36,12 +36,14 @@
     @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *) public struct SkeinState<Model: AnyObject & Observable>: @preconcurrency DynamicProperty {
         @Environment(\.skeinApplication) private var application
         @Environment(\.skeinScopes) private var scopes
-        @State private var state: ResolutionState<Model>
+        // `@StateObject` evaluates its initial value once per view identity. A `@State` initial value
+        // is re-created on every parent update unless the SDK makes it lazy, and a new instance there
+        // makes SwiftUI re-evaluate the view.
+        @StateObject private var state = ResolutionState<Model>(wrapperName: "SkeinState")
         private let request: ResolutionRequest<Model>
 
         private init(request: ResolutionRequest<Model>) {
             self.request = request
-            _state = State(initialValue: ResolutionState(request: request, wrapperName: "SkeinState"))
         }
 
         /// Configures this property to resolve an ordinary binding from the surrounding Skein application.

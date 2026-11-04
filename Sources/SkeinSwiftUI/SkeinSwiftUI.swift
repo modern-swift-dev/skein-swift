@@ -87,7 +87,7 @@
 
         private init(request: ResolutionRequest<Model>) {
             self.request = request
-            _storage = StateObject(wrappedValue: Storage(request: request))
+            _storage = StateObject(wrappedValue: Storage())
         }
 
         /// Configures this property to resolve an ordinary binding from the surrounding Skein application.
@@ -188,11 +188,8 @@
         let state: ResolutionState<Model>
         private var modelObservation: AnyCancellable?
 
-        init(request: ResolutionRequest<Model>) {
-            state = ResolutionState(request: request, wrapperName: "SkeinStateObject")
-            if let model = state.model {
-                observe(model)
-            }
+        init() {
+            state = ResolutionState(wrapperName: "SkeinStateObject")
         }
 
         func resolveIfNeeded(environment: WrapperEnvironment, request: ResolutionRequest<Model>) {
