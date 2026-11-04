@@ -8,7 +8,9 @@
     @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *) struct SkeinScopeModifier<Kind: SkeinScope>: ViewModifier {
         @Environment(\.skeinApplication) private var application
         @Environment(\.skeinScopes) private var scopes
-        @State private var owner = ScopeOwner<Kind>()
+        /// `@StateObject` evaluates its initial value once per view identity. A `@State` initial value
+        /// is re-created, with a new UUID, on every parent update unless the SDK makes it lazy.
+        @StateObject private var owner = ScopeOwner<Kind>()
 
         let id: AnyHashable
         let create: @MainActor (SkeinApplication, UUID) throws -> SkeinScopeInstance<Kind>

@@ -1,4 +1,5 @@
 #if canImport(SwiftUI)
+    import Combine
     import Foundation
     import Skein
 
@@ -8,9 +9,13 @@
     /// failure is kept, like a provider failure. When the owning view's identity ends, this object
     /// is deallocated and the scope begins closing.
     ///
-    /// The class is not actor-isolated so SwiftUI can create it in `@State` storage; its state is
-    /// only read and written by ``entry(application:id:create:)``, which runs on the main actor.
-    @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *) final class ScopeOwner<Kind: SkeinScope> {
+    /// The class is not actor-isolated so SwiftUI can create it in `@StateObject` storage; its state
+    /// is only read and written by ``entry(application:id:create:)``, which runs on the main actor.
+    /// It conforms to `ObservableObject` only for that storage, whose initial value is evaluated once
+    /// per view identity with every SDK. It never publishes.
+    @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *) final class ScopeOwner<Kind: SkeinScope>: ObservableObject {
+        /// Never sends: the owner has no state that views observe.
+        let objectWillChange = ObservableObjectPublisher()
         /// Distinguishes this owner's scope from other view-owned scopes with the same kind and ID.
         let token = UUID()
         private var scope: SkeinScopeInstance<Kind>?

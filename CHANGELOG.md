@@ -15,6 +15,7 @@
 - In DEBUG builds, `SkeinState` and `SkeinStateObject` no longer build a `String(reflecting:)` description of `Equatable` assisted arguments or of qualifiers every time the wrapper is created. They compare them with `==` instead to detect ignored input changes. Other arguments are still compared by description.
 - Waiting for a shared custom-actor single or scoped creation no longer starts a helper task per waiter. A cancelled waiter no longer leaves a task running until the creation finishes.
 - The synchronous `startSkeinIfNeeded` builds the application without holding the process-wide lock, so other threads, such as nonisolated resolution or `isSkeinStarted`, are no longer blocked while modules are built.
+- `.skeinScope` creates its internal scope owner once per view identity with every SDK. Built with SDKs before Xcode 27, it previously allocated a new owner, with a new UUID, on every update of the parent view.
 
 ## 1.1.0 (2026-10-31)
 
