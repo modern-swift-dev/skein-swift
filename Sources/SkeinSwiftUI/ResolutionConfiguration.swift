@@ -12,22 +12,64 @@
                 case instance(ObjectIdentifier)
             }
 
-            /// A comparable description of a qualifier.
+            /// A comparable copy of a qualifier.
             struct QualifierSnapshot: Equatable {
                 let type: ObjectIdentifier
-                let value: String
+                let value: AnyHashable
 
                 init(_ qualifier: any SkeinQualifier) {
                     type = ObjectIdentifier(Swift.type(of: qualifier))
-                    value = String(reflecting: qualifier)
+                    value = AnyHashable(qualifier)
+                }
+            }
+
+            /// A comparable copy of assisted arguments.
+            ///
+            /// A wrapper is created on every update of its parent view, so the snapshot avoids
+            /// describing the arguments when it can: `Equatable` arguments are kept and compared with
+            /// `==`. Other arguments fall back to comparing their `String(reflecting:)` description.
+            struct ArgumentsSnapshot: Equatable {
+                private enum Value {
+                    case equatable(any Equatable)
+                    case description(String)
+                }
+
+                private let type: ObjectIdentifier
+                private let value: Value
+
+                init<Arguments>(_ arguments: Arguments) {
+                    type = ObjectIdentifier(Arguments.self)
+                    if let equatable = arguments as? any Equatable {
+                        value = .equatable(equatable)
+                    } else {
+                        value = .description(String(reflecting: arguments))
+                    }
+                }
+
+                static func == (lhs: Self, rhs: Self) -> Bool {
+                    guard lhs.type == rhs.type else {
+                        return false
+                    }
+                    switch (lhs.value, rhs.value) {
+                        case let (.equatable(left), .equatable(right)):
+                            return isEqual(left, right)
+                        case let (.description(left), .description(right)):
+                            return left == right
+                        case (.equatable, .description),
+                             (.description, .equatable):
+                            return false
+                    }
+                }
+
+                private static func isEqual<Left: Equatable>(_ left: Left, _ right: any Equatable) -> Bool {
+                    (right as? Left) == left
                 }
             }
 
             let source: Source
             let scope: ObjectIdentifier?
             let qualifier: QualifierSnapshot?
-            let argumentsDescription: String?
-            let argumentsType: ObjectIdentifier?
+            let arguments: ArgumentsSnapshot?
         #endif
     }
 #endif

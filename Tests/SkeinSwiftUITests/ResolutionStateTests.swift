@@ -61,8 +61,7 @@
                     source: .resolution,
                     scope: nil,
                     qualifier: nil,
-                    argumentsDescription: nil,
-                    argumentsType: nil
+                    arguments: nil
                 ),
                 usesEnvironment: true,
                 resolve: { _ in try resolve() },

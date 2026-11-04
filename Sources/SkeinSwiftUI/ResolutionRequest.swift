@@ -75,26 +75,24 @@
                     source: .resolution,
                     scope: scope.map { ObjectIdentifier($0) },
                     qualifier: qualifier.map(ResolutionConfiguration.QualifierSnapshot.init),
-                    argumentsDescription: nil,
-                    argumentsType: nil
+                    arguments: nil
                 )
             #else
                 ResolutionConfiguration()
             #endif
         }
 
-        private static func configuration<Arguments>(
+        private static func configuration(
             scope: (any SkeinScope.Type)?,
             qualifier: (any SkeinQualifier)?,
-            arguments: Arguments
+            arguments: some Any
         ) -> ResolutionConfiguration {
             #if DEBUG
                 ResolutionConfiguration(
                     source: .resolution,
                     scope: scope.map { ObjectIdentifier($0) },
                     qualifier: qualifier.map(ResolutionConfiguration.QualifierSnapshot.init),
-                    argumentsDescription: String(reflecting: arguments),
-                    argumentsType: ObjectIdentifier(Arguments.self)
+                    arguments: ResolutionConfiguration.ArgumentsSnapshot(arguments)
                 )
             #else
                 ResolutionConfiguration()
@@ -113,8 +111,7 @@
                     source: .instance(ObjectIdentifier(model)),
                     scope: nil,
                     qualifier: nil,
-                    argumentsDescription: nil,
-                    argumentsType: nil
+                    arguments: nil
                 )
             #else
                 let configuration = ResolutionConfiguration()
