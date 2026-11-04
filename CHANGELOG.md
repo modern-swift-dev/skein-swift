@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- The synchronous `startSkeinIfNeeded` no longer replaces an application that its own builder installed. It now keeps that application and returns `false`.
+
 ### Performance
 
 - Resolving an already-created single or scoped service is about 2.4× faster: each lookup now does one hash lookup and copies no large values. Bindings, qualifier keys and cached services are stored behind single references, and non-assisted resolution no longer builds generic metadata on every call.
@@ -9,6 +13,7 @@
 - Nested resolution no longer copies the whole dependency path at every level. Factory resolution is about 15% faster.
 - In DEBUG builds, `SkeinState` and `SkeinStateObject` no longer build a `String(reflecting:)` description of `Equatable` assisted arguments or of qualifiers every time the wrapper is created. They compare them with `==` instead to detect ignored input changes. Other arguments are still compared by description.
 - Waiting for a shared custom-actor single or scoped creation no longer starts a helper task per waiter. A cancelled waiter no longer leaves a task running until the creation finishes.
+- The synchronous `startSkeinIfNeeded` builds the application without holding the process-wide lock, so other threads, such as nonisolated resolution or `isSkeinStarted`, are no longer blocked while modules are built.
 
 ## 1.1.0 (2026-10-31)
 

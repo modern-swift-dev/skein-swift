@@ -64,18 +64,35 @@ public var currentSkeinValidationReport: GraphValidationReport? {
 
 /// Installs the process-wide Skein application if startup has not occurred.
 ///
+/// The builder is not evaluated when an application is already installed or starting. Other threads,
+/// such as nonisolated resolution, are not blocked while the application is being built.
+///
 /// - Parameter configure: The builder that declares the application's modules.
-/// - Returns: `true` when this call installed the application; otherwise `false`.
+/// - Returns: `true` when this call installed the application; otherwise `false`, including when
+///   `configure` itself installed or began starting an application.
 /// - Throws: A configuration error while constructing the application.
 @discardableResult
 @MainActor public func startSkeinIfNeeded(
     @SkeinApplicationBuilder _ configure: @MainActor () -> [Module]
 ) throws -> Bool {
-    try GlobalSkein.lock.withLock {
+    let isIdle = GlobalSkein.lock.withLock {
+        if case .idle = GlobalSkein.state {
+            true
+        } else {
+            false
+        }
+    }
+    guard isIdle else {
+        return false
+    }
+    // Built outside the lock. Startup only changes state on the main actor, so the state can only
+    // have changed if `configure` started Skein itself; the check below keeps that application.
+    let application = try SkeinApplication { configure() }
+    return GlobalSkein.lock.withLock {
         guard case .idle = GlobalSkein.state else {
             return false
         }
-        GlobalSkein.state = .started(try SkeinApplication { configure() })
+        GlobalSkein.state = .started(application)
         return true
     }
 }

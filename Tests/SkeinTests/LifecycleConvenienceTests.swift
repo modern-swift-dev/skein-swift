@@ -134,6 +134,35 @@ private struct OtherConvenienceScope: SkeinScope {}
         XCTAssertEqual(try get(String.self), "installed")
     }
 
+    func testStartSkeinIfNeededDoesNotBlockOtherThreadsWhileBuilding() async throws {
+        let readerFinished = DispatchSemaphore(value: 0)
+        var readerFinishedWhileBuilding = false
+
+        let didStart = try startSkeinIfNeeded {
+            Thread.detachNewThread {
+                _ = isSkeinStarted
+                readerFinished.signal()
+            }
+            readerFinishedWhileBuilding = readerFinished.wait(timeout: .now() + 2) == .success
+            return [module { single(String.self) { _ in "built" } }]
+        }
+
+        XCTAssertTrue(didStart)
+        XCTAssertTrue(readerFinishedWhileBuilding, "Another thread was blocked while the application was being built")
+    }
+
+    func testStartSkeinIfNeededKeepsAnApplicationInstalledWhileItsBuilderRan() async throws {
+        let didStart = try startSkeinIfNeeded {
+            try? startSkein {
+                module { single(String.self) { _ in "installed by the builder" } }
+            }
+            return [module { single(String.self) { _ in "outer" } }]
+        }
+
+        XCTAssertFalse(didStart)
+        XCTAssertEqual(try get(String.self), "installed by the builder")
+    }
+
     func testStartSkeinIfNeededThrowsInvalidConstructionWhenStopped() async {
         XCTAssertThrowsError(
             try startSkeinIfNeeded {
