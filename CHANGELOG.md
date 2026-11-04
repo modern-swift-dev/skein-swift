@@ -6,6 +6,7 @@
 
 - Resolving an already-created single or scoped service is about 2.4× faster: each lookup now does one hash lookup and copies no large values. Bindings, qualifier keys and cached services are stored behind single references, and non-assisted resolution no longer builds generic metadata on every call.
 - A view using `SkeinState` or `SkeinStateObject` is no longer re-evaluated every time its parent updates. The wrappers' storage previously looked like a new input to SwiftUI on every parent update, which defeated SwiftUI's unchanged-input check.
+- Nested resolution no longer copies the whole dependency path at every level. Factory resolution is about 15% faster.
 
 ## 1.1.0 (2026-10-31)
 

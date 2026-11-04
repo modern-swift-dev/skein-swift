@@ -594,7 +594,7 @@ package final class Container: Resolver, @unchecked Sendable {
             return cached.value
         }
         return try await withAsyncResolution(of: key, context: ObjectIdentifier(self), source: binding.source) {
-            let captured = ResolutionContext.entries
+            let captured = ResolutionContext.trace
             let selected: AsyncSingletonState = try lock.withLock {
                 try ensureActive()
                 if let existing = asyncSingletons[key] {
@@ -606,7 +606,7 @@ package final class Container: Resolver, @unchecked Sendable {
                 )
                 let task = Task.detached { [self] in
                     try await AsyncCreationContext.$current.withValue(identity) {
-                        try await ResolutionContext.$entries.withValue(captured) {
+                        try await ResolutionContext.$trace.withValue(captured) {
                             let value = UncheckedProviderValue(value: try await provider())
                             recordAsyncSingletonCompletion(key: key, token: token, value: value)
                             return value
@@ -885,12 +885,12 @@ package final class Container: Resolver, @unchecked Sendable {
         of key: BindingKey, context: ObjectIdentifier,
         source: SkeinSourceLocation? = nil, _ resolve: () throws -> Result
     ) throws -> Result {
-        let entries = ResolutionContext.entries
-        if let start = entries.firstIndex(where: { $0.context == context && $0.key == key }) {
-            throw SkeinError.circularDependency(path: (Array(entries[start...]).map(\.key) + [key]).map(\.description))
+        let trace = ResolutionContext.trace
+        if let cycle = trace?.cycle(resolving: key, in: context) {
+            throw SkeinError.circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
         }
         let entry = ResolutionTraceEntry(key: key, context: context, source: source)
-        return try ResolutionContext.$entries.withValue(entries + [entry], operation: resolve)
+        return try ResolutionContext.$trace.withValue(ResolutionTrace(entry: entry, parent: trace), operation: resolve)
     }
 
     /// Executes an asynchronous resolution operation while tracking its dependency path.
@@ -907,12 +907,12 @@ package final class Container: Resolver, @unchecked Sendable {
         source: SkeinSourceLocation? = nil,
         _ resolve: () async throws -> Result
     ) async throws -> Result {
-        let entries = ResolutionContext.entries
-        if let start = entries.firstIndex(where: { $0.context == context && $0.key == key }) {
-            throw SkeinError.circularDependency(path: (Array(entries[start...]).map(\.key) + [key]).map(\.description))
+        let trace = ResolutionContext.trace
+        if let cycle = trace?.cycle(resolving: key, in: context) {
+            throw SkeinError.circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
         }
         let entry = ResolutionTraceEntry(key: key, context: context, source: source)
-        return try await ResolutionContext.$entries.withValue(entries + [entry], operation: resolve)
+        return try await ResolutionContext.$trace.withValue(ResolutionTrace(entry: entry, parent: trace), operation: resolve)
     }
 
     /// Records a wait on an in-flight asynchronous creation.
@@ -1017,7 +1017,7 @@ package final class Container: Resolver, @unchecked Sendable {
         if let existing = error as? SkeinResolutionError {
             return existing
         }
-        let frames = ResolutionContext.entries.map {
+        let frames = (ResolutionContext.trace?.entries ?? []).map {
             SkeinResolutionFrame(
                 type: $0.key.typeName,
                 qualifier: $0.key.qualifier?.description,

@@ -217,7 +217,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         return try await container.withAsyncResolution(
             of: key, context: ObjectIdentifier(self), source: binding.source
         ) {
-            let captured = ResolutionContext.entries
+            let captured = ResolutionContext.trace
             let selected: AsyncState = try self.lock.withLock {
                 try self.ensureActiveLocked()
                 if let existing = self.asyncInstances[key] {
@@ -229,7 +229,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
                 )
                 let task = Task.detached { [self] in
                     try await AsyncCreationContext.$current.withValue(identity) {
-                        try await ResolutionContext.$entries.withValue(captured) {
+                        try await ResolutionContext.$trace.withValue(captured) {
                             let value = UncheckedProviderValue(value: try await provider())
                             recordCompletion(key: key, token: token, value: value)
                             return value
