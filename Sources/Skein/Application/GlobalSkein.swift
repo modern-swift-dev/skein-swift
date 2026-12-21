@@ -3,13 +3,13 @@ import Foundation
 /// Stores the process-wide Skein application lifecycle state.
 package enum GlobalSkein {
     /// A validated startup operation that has not yet completed.
-    package struct Startup: @unchecked Sendable {
+    package struct Startup: Sendable {
         let token: UUID
         let task: Task<SkeinApplication, Error>
     }
 
     /// The current process-wide application lifecycle state.
-    package enum State: @unchecked Sendable {
+    package enum State: Sendable {
         /// No application is installed and no startup is running.
         case idle
         /// A validated startup task is running.

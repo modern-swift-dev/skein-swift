@@ -1,5 +1,5 @@
 /// An independently owned Skein dependency container.
-public final class SkeinApplication: Resolver, @unchecked Sendable {
+public final class SkeinApplication: Resolver, Sendable {
     /// The container that owns this application's registrations and cached values.
     package let container: Container
 
