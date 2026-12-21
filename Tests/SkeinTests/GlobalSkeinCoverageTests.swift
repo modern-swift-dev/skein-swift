@@ -89,6 +89,43 @@ import XCTest
         XCTAssertEqual(greeting, Greeting(text: "first"))
     }
 
+    func testStopSkeinAndCloseAwaitsDisposalOfACancelledValidatedStartup() async {
+        let gate = LifecycleTestGate()
+        let disposals = LockedCounter()
+        let stopBegan = LockedCounter()
+        let startup = Task { @MainActor in
+            try await startSkein(validation: .declaredRoots) {
+                module {
+                    actorSingle(
+                        Greeting.self,
+                        isolatedTo: LifecycleTestActor.self,
+                        onClose: { @LifecycleTestActor _ in disposals.increment() },
+                        provider: { @LifecycleTestActor _ in
+                            await gate.wait()
+                            return Greeting(text: "eager")
+                        }
+                    ).root(.eager)
+                }
+            }
+        }
+        await gate.waitForArrivals(1)
+
+        let stopped = Task { @MainActor in
+            stopBegan.increment()
+            await stopSkeinAndClose()
+            return disposals.value
+        }
+        while stopBegan.value == 0 {
+            await Task.yield()
+        }
+        await gate.open()
+        let disposalsWhenStopped = await stopped.value
+
+        XCTAssertEqual(disposalsWhenStopped, 1)
+        XCTAssertFalse(isSkeinStarted)
+        _ = await startup.result
+    }
+
     // swiftformat:disable:next redundantAsync
     func testStartSkeinBuilderSupportsConditionalAndOptionalModules() async throws {
         let includeFormal = true

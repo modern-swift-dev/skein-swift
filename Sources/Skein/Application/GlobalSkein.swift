@@ -318,7 +318,8 @@ private func installedApplication() throws -> SkeinApplication {
 
 /// Stops the process-wide application and awaits its disposal callbacks.
 ///
-/// A validated startup still in progress is cancelled instead.
+/// A validated startup still in progress is cancelled instead, and this function awaits the
+/// cancelled startup, including disposal of any services its eager roots already created.
 @MainActor public func stopSkeinAndClose() async {
     let stopped = GlobalSkein.lock.withLock { () -> (SkeinApplication?, GlobalSkein.Startup?) in
         defer { GlobalSkein.state = .idle }
@@ -328,6 +329,10 @@ private func installedApplication() throws -> SkeinApplication {
             case let .started(application): return (application, nil)
         }
     }
-    stopped.1?.task.cancel()
+    if let startup = stopped.1 {
+        startup.task.cancel()
+        // A cancelled startup closes its unpublished candidate application before it finishes.
+        _ = await startup.task.result
+    }
     await stopped.0?.close()
 }
