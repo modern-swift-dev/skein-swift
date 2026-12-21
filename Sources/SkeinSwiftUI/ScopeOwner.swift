@@ -34,7 +34,7 @@
         @MainActor func entry(
             application: SkeinApplication?,
             id: AnyHashable,
-            create: (SkeinApplication, UUID) throws -> SkeinScopeInstance<Kind>
+            create: (SkeinApplication, UUID) throws(SkeinError) -> SkeinScopeInstance<Kind>
         ) -> SkeinScopeEnvironment.Entry {
             if let scope {
                 #if DEBUG
@@ -50,18 +50,16 @@
             guard let application else {
                 return .pending
             }
-            do {
+            do throws(SkeinError) {
                 let created = try create(application, token)
                 scope = created
                 #if DEBUG
                     createdID = id
                 #endif
                 return .available(created)
-            } catch let error as SkeinError {
+            } catch {
                 failure = error
                 return .failed(error)
-            } catch {
-                preconditionFailure("SkeinApplication.createScope reports failures as SkeinError, but threw \(error)")
             }
         }
 

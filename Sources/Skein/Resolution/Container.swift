@@ -660,21 +660,21 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - type: The kind of scope to create.
     ///   - id: The identifier for the scope instance.
     /// - Returns: The newly created scope.
-    /// - Throws: An application-lifecycle error or a duplicate-scope error.
+    /// - Throws: ``SkeinError/applicationClosed`` or ``SkeinError/duplicateScope(scope:id:)``.
     package func createScope<Kind: SkeinScope>(
         _ type: Kind.Type, id: some Hashable & Sendable
-    ) throws -> SkeinScopeInstance<Kind> {
-        try lock.withLock {
-            try ensureActive()
-            let identity = ScopeIdentity(type: type, id: id)
-            guard scopes[identity] == nil else {
-                throw SkeinError.duplicateScope(scope: identity.typeName, id: identity.idDescription)
-            }
-            let scope = SkeinScopeInstance<Kind>(container: self, identity: identity)
-            scopes[identity] = RegisteredScope(scope: scope, order: nextScopeOrder)
-            nextScopeOrder += 1
-            return scope
+    ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
+        lock.lock()
+        defer { lock.unlock() }
+        try ensureActive()
+        let identity = ScopeIdentity(type: type, id: id)
+        guard scopes[identity] == nil else {
+            throw .duplicateScope(scope: identity.typeName, id: identity.idDescription)
         }
+        let scope = SkeinScopeInstance<Kind>(container: self, identity: identity)
+        scopes[identity] = RegisteredScope(scope: scope, order: nextScopeOrder)
+        nextScopeOrder += 1
+        return scope
     }
 
     /// Creates and registers a scope seeded with an existing service.
@@ -686,35 +686,36 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - serviceType: The service type whose scoped binding receives the seed.
     ///   - qualifier: The qualifier selecting the scoped binding, or `nil` for an unqualified binding.
     /// - Returns: The newly created scope.
-    /// - Throws: An application-lifecycle, duplicate-scope, or missing-binding error.
+    /// - Throws: ``SkeinError/applicationClosed``, ``SkeinError/duplicateScope(scope:id:)``, or
+    ///   ``SkeinError/missingBinding(type:qualifier:)``.
     package func createScope<Kind: SkeinScope, Service: Sendable>(
         _ type: Kind.Type,
         id: some Hashable & Sendable,
         seeding service: Service,
         as serviceType: Service.Type,
         qualifier: (any SkeinQualifier)?
-    ) throws -> SkeinScopeInstance<Kind> {
-        try lock.withLock {
-            try ensureActive()
-            let identity = ScopeIdentity(type: type, id: id)
-            guard scopes[identity] == nil else {
-                throw SkeinError.duplicateScope(scope: identity.typeName, id: identity.idDescription)
-            }
-            let key = BindingKey(serviceType, qualifier: qualifier)
-            guard let binding = entries[key]?.scoped[ObjectIdentifier(type)] else {
-                throw missing(key)
-            }
-            let scope = SkeinScopeInstance<Kind>(
-                container: self,
-                identity: identity,
-                seededKey: key,
-                seededValue: service,
-                seededDisposer: binding.disposer
-            )
-            scopes[identity] = RegisteredScope(scope: scope, order: nextScopeOrder)
-            nextScopeOrder += 1
-            return scope
+    ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
+        lock.lock()
+        defer { lock.unlock() }
+        try ensureActive()
+        let identity = ScopeIdentity(type: type, id: id)
+        guard scopes[identity] == nil else {
+            throw .duplicateScope(scope: identity.typeName, id: identity.idDescription)
         }
+        let key = BindingKey(serviceType, qualifier: qualifier)
+        guard let binding = entries[key]?.scoped[ObjectIdentifier(type)] else {
+            throw missing(key)
+        }
+        let scope = SkeinScopeInstance<Kind>(
+            container: self,
+            identity: identity,
+            seededKey: key,
+            seededValue: service,
+            seededDisposer: binding.disposer
+        )
+        scopes[identity] = RegisteredScope(scope: scope, order: nextScopeOrder)
+        nextScopeOrder += 1
+        return scope
     }
 
     /// Runs an operation while holding the application's lock.
@@ -1111,9 +1112,9 @@ package final class Container: Resolver, @unchecked Sendable {
         }
     }
 
-    private func ensureActive() throws {
+    private func ensureActive() throws(SkeinError) {
         guard case .active = state else {
-            throw SkeinError.applicationClosed
+            throw .applicationClosed
         }
     }
 

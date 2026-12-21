@@ -168,6 +168,28 @@ private final class ScopeBox: @unchecked Sendable {
         XCTAssertEqual(try replacement.get(String.self), "user")
     }
 
+    func testCreateScopeReportsFailuresAsTypedSkeinErrors() async throws {
+        let application = try SkeinApplication {
+            module { scoped(UserScope.self, String.self) { _ in "user" } }
+        }
+        let scope = try application.createScope(UserScope.self, id: 1)
+
+        // `createScope` declares `throws(SkeinError)`, so the caught error needs no cast.
+        do throws(SkeinError) {
+            _ = try application.createScope(UserScope.self, id: 1)
+            XCTFail("Expected duplicateScope")
+        } catch {
+            XCTAssertEqual(error, .duplicateScope(scope: String(reflecting: UserScope.self), id: "1"))
+        }
+        do throws(SkeinError) {
+            _ = try application.createScope(UserScope.self, id: 2, seeding: 42, as: Int.self)
+            XCTFail("Expected missingBinding")
+        } catch {
+            XCTAssertEqual(error, .missingBinding(type: "Swift.Int", qualifier: nil))
+        }
+        await scope.close()
+    }
+
     func testCloseDisposesScopesBeforeSingletonsInReverseCreationOrder() async throws {
         let log = DisposalLog()
         let application = try SkeinApplication {

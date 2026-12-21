@@ -145,11 +145,12 @@ public final class SkeinApplication: Resolver, Sendable {
     ///   - type: The scope kind to create.
     ///   - id: A stable identity for the scope instance.
     /// - Returns: The newly created scope instance.
-    /// - Throws: A configuration error when the scope cannot be created.
+    /// - Throws: ``SkeinError/applicationClosed`` if the application is closing or closed, or
+    ///   ``SkeinError/duplicateScope(scope:id:)`` if a scope with the same kind and identity is active.
     @MainActor public func createScope<Kind: SkeinScope>(
         _ type: Kind.Type,
         id: some Hashable & Sendable
-    ) throws -> SkeinScopeInstance<Kind> {
+    ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
         try container.createScope(type, id: id)
     }
 
@@ -194,7 +195,7 @@ public final class SkeinApplication: Resolver, Sendable {
         seeding service: Service,
         as serviceType: Service.Type,
         qualifier: (any SkeinQualifier)? = nil
-    ) throws -> SkeinScopeInstance<Kind> {
+    ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
         try container.createScope(type, id: id, seeding: service, as: serviceType, qualifier: qualifier)
     }
 
@@ -222,7 +223,7 @@ public final class SkeinApplication: Resolver, Sendable {
         _ type: Kind.Type,
         id: some Hashable & Sendable,
         seeding service: Service
-    ) throws -> SkeinScopeInstance<Kind> {
+    ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
         try container.createScope(type, id: id, seeding: service, as: Service.self, qualifier: nil)
     }
 

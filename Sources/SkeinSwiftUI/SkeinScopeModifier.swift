@@ -13,7 +13,7 @@
         @StateObject private var owner = ScopeOwner<Kind>()
 
         let id: AnyHashable
-        let create: @MainActor (SkeinApplication, UUID) throws -> SkeinScopeInstance<Kind>
+        let create: @MainActor (SkeinApplication, UUID) throws(SkeinError) -> SkeinScopeInstance<Kind>
 
         func body(content: Content) -> some View {
             let entry = owner.entry(application: application, id: id, create: create)
@@ -48,7 +48,7 @@
         ///   - id: A stable identity for the scope instance.
         /// - Returns: A view whose descendants can resolve from the scope.
         func skeinScope<Kind: SkeinScope>(_ kind: Kind.Type, id: some Hashable & Sendable) -> some View {
-            modifier(SkeinScopeModifier<Kind>(id: AnyHashable(id), create: { application, owner in
+            modifier(SkeinScopeModifier<Kind>(id: AnyHashable(id), create: { application, owner throws(SkeinError) in
                 try application.createScope(kind, id: ViewScopeID(id: id, owner: owner))
             }))
         }
@@ -74,7 +74,7 @@
             as serviceType: Service.Type,
             qualifier: (any SkeinQualifier)? = nil
         ) -> some View {
-            modifier(SkeinScopeModifier<Kind>(id: AnyHashable(id), create: { application, owner in
+            modifier(SkeinScopeModifier<Kind>(id: AnyHashable(id), create: { application, owner throws(SkeinError) in
                 try application.createScope(
                     kind,
                     id: ViewScopeID(id: id, owner: owner),

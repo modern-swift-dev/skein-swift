@@ -9,6 +9,10 @@
 - The validated `startSkein(validation:_:)` and `startSkeinIfNeeded(validation:_:)` no longer replace an application that their own builder installed or began starting, which leaked that application undisposed. `startSkeinIfNeeded` now keeps it and returns `false`; `startSkein` throws `SkeinError.alreadyStarted`.
 - `stopSkeinAndClose()` called during a validated startup now awaits the cancelled startup, including disposal of the services its eager roots already created. It previously returned while that disposal was still pending.
 
+### Changes
+
+- `SkeinApplication.createScope` declares `throws(SkeinError)` in all three overloads, so callers can catch its failures without casting. Existing call sites compile unchanged.
+
 ### Performance
 
 - Resolving an already-created single or scoped service is about 2.4× faster: each lookup now does one hash lookup and copies no large values. Bindings, qualifier keys and cached services are stored behind single references, and non-assisted resolution no longer builds generic metadata on every call.
