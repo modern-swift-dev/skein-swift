@@ -6,29 +6,17 @@ import Foundation
 /// instances; resolution attempts after closing fail with a scope-lifecycle error.
 public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage, @unchecked Sendable {
     private enum State { case active, closing, closed }
-    private struct InFlight: @unchecked Sendable {
-        let identity: AsyncCreationIdentity
-        let task: Task<UncheckedProviderValue, Error>
-        /// Delivers the creation's result to waiters, which can stop waiting when cancelled.
-        let result: SharedCreationResult<UncheckedProviderValue>
-        let disposer: BindingDisposer?
-    }
-
-    private enum AsyncState: @unchecked Sendable {
-        case inFlight(InFlight)
-        case resolved(Container.CachedInstance)
-    }
-
     private let container: Container
 
     /// The identity under which the container tracks this scope.
     package let identity: ScopeIdentity
-    private let lock = NSRecursiveLock()
+    private let lock: NSRecursiveLock
     private var state: State = .active
     private var closeWaiters: [() -> Void] = []
     private var instances: [BindingKey: Container.CachedInstance] = [:]
-    private var asyncInstances: [BindingKey: AsyncState] = [:]
-    private var completedInstances: [Container.CachedInstance] = []
+    /// Custom-actor scoped services, created once and shared by concurrent resolutions.
+    private let asyncInstances: AsyncCreationCache
+    private let completedInstances = CompletedInstances()
 
     /// Creates an empty scope managed by a container.
     ///
@@ -38,6 +26,9 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     package init(container: Container, identity: ScopeIdentity) {
         self.container = container
         self.identity = identity
+        let lock = NSRecursiveLock()
+        self.lock = lock
+        asyncInstances = AsyncCreationCache(lock: lock)
     }
 
     /// Creates a scope with an existing service instance in its cache.
@@ -48,18 +39,17 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     ///   - seededKey: The binding key associated with the seeded service.
     ///   - seededValue: The service instance placed in the scope cache.
     ///   - seededDisposer: The disposer to invoke for the seeded service when the scope closes.
-    package init(
+    package convenience init(
         container: Container,
         identity: ScopeIdentity,
         seededKey: BindingKey,
         seededValue: some Sendable,
         seededDisposer: BindingDisposer?
     ) {
-        self.container = container
-        self.identity = identity
+        self.init(container: container, identity: identity)
         let cached = Container.CachedInstance(value: seededValue, disposer: seededDisposer)
         instances[seededKey] = cached
-        asyncInstances[seededKey] = .resolved(cached)
+        asyncInstances.seed(cached, for: seededKey)
         completedInstances.append(cached)
     }
 
@@ -218,102 +208,15 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         key: BindingKey, binding: Binding,
         provider: @escaping @Sendable () async throws -> Any
     ) async throws -> Any {
-        // An inherited creation trace must not reject an already cached value.
-        if let cached = try lock.withLock({ () throws -> Container.CachedInstance? in
-            try ensureActiveLocked()
-            guard case let .resolved(cached) = asyncInstances[key] else {
-                return nil
-            }
-            return cached
-        }) {
-            return cached.value
-        }
-        return try await container.withAsyncResolution(
-            of: key, context: ObjectIdentifier(self), source: binding.source
-        ) {
-            let captured = ResolutionContext.trace
-            let selected: AsyncState = try self.lock.withLock {
-                try self.ensureActiveLocked()
-                if let existing = self.asyncInstances[key] {
-                    return existing
-                }
-                let token = UUID()
-                let identity = AsyncCreationIdentity(
-                    context: ObjectIdentifier(self), token: token, key: key
-                )
-                let result = SharedCreationResult<UncheckedProviderValue>()
-                let task = Task.detached { [self] in
-                    do {
-                        let value = try await AsyncCreationContext.$current.withValue(identity) {
-                            try await ResolutionContext.$trace.withValue(captured) {
-                                let value = UncheckedProviderValue(value: try await provider())
-                                recordCompletion(key: key, token: token, value: value)
-                                return value
-                            }
-                        }
-                        result.complete(with: .success(value))
-                        return value
-                    } catch {
-                        // Forgotten before waiters are resumed, so a later resolution retries the
-                        // provider even when every waiter was cancelled before the failure.
-                        forgetFailure(key: key, token: token)
-                        result.complete(with: .failure(error))
-                        throw error
-                    }
-                }
-                let inFlight = InFlight(identity: identity, task: task, result: result, disposer: binding.disposer)
-                self.asyncInstances[key] = .inFlight(inFlight)
-                return .inFlight(inFlight)
-            }
-            switch selected {
-                case let .resolved(cached): return cached.value
-                case let .inFlight(inFlight):
-                    let waitEdge = try self.container.beginAsyncWait(on: inFlight.identity)
-                    defer { self.container.endAsyncWait(waitEdge) }
-                    // A cancelled waiter stops waiting at once, while the shared
-                    // creation keeps running and is still cached for other waiters.
-                    switch try await inFlight.result.value() {
-                        case let .success(value):
-                            return try self.finish(key: key, inFlight: inFlight, value: value).value
-                        case let .failure(error):
-                            // A creation cancelled because the scope closed reports the closure.
-                            try self.ensureActive()
-                            throw error
-                    }
-            }
-        }
-    }
-
-    private func finish(
-        key: BindingKey, inFlight: InFlight, value: UncheckedProviderValue
-    ) throws -> Container.CachedInstance {
-        try lock.withLock {
-            try ensureActiveLocked()
-            if case let .resolved(cached) = asyncInstances[key] {
-                return cached
-            }
-            throw SkeinError.scopeClosed(scope: identity.typeName, id: identity.idDescription)
-        }
-    }
-
-    private func recordCompletion(key: BindingKey, token: UUID, value: UncheckedProviderValue) {
-        lock.withLock {
-            guard case let .inFlight(current) = asyncInstances[key],
-                  current.identity.token == token else {
-                return
-            }
-            let cached = Container.CachedInstance(value: value.value, disposer: current.disposer)
-            asyncInstances[key] = .resolved(cached)
-            completedInstances.append(cached)
-        }
-    }
-
-    private func forgetFailure(key: BindingKey, token: UUID) {
-        lock.withLock {
-            if case let .inFlight(current) = asyncInstances[key], current.identity.token == token {
-                asyncInstances.removeValue(forKey: key)
-            }
-        }
+        try await asyncInstances.resolve(
+            key: key,
+            binding: binding,
+            context: ObjectIdentifier(self),
+            container: container,
+            ensureActive: { try ensureActiveLocked() },
+            completed: completedInstances,
+            provider: provider
+        )
     }
 
     /// Closes the scope and disposes completed instances in reverse creation order.
@@ -336,17 +239,12 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         if DisposalContext.owners.contains(owner) {
             return
         }
-        guard var inFlight = lock.withLock({ () -> [InFlight]? in
+        guard var inFlight = lock.withLock({ () -> [Task<UncheckedProviderValue, Error>]? in
             guard case .active = state else {
                 return nil
             }
             state = .closing
-            return asyncInstances.values.compactMap { state in
-                guard case let .inFlight(value) = state else {
-                    return nil
-                }
-                return value
-            }
+            return asyncInstances.creationsInProgress()
         }) else {
             await waitUntilClosed(); return
         }
@@ -357,18 +255,17 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
 
         // A creation still running would only be disposed, so ask it to stop. A provider that
         // ignores cancellation still finishes, and its result is disposed below.
-        for pending in inFlight {
-            pending.task.cancel()
+        for task in inFlight {
+            task.cancel()
         }
         await DisposalContext.$owners.withValue(DisposalContext.owners.union([owner])) {
-            while let pending = inFlight.popLast() {
-                _ = try? await pending.task.value
+            while let task = inFlight.popLast() {
+                _ = try? await task.value
             }
             var completed = lock.withLock {
                 instances.removeAll()
                 asyncInstances.removeAll()
-                defer { completedInstances.removeAll() }
-                return completedInstances
+                return completedInstances.removeAll()
             }
             while let instance = completed.popLast() {
                 await dispose(instance.value, using: instance.disposer)

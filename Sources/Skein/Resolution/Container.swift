@@ -30,19 +30,6 @@ package final class Container: Resolver, @unchecked Sendable {
         }
     }
 
-    private struct InFlight: @unchecked Sendable {
-        let identity: AsyncCreationIdentity
-        let task: Task<UncheckedProviderValue, Error>
-        /// Delivers the creation's result to waiters, which can stop waiting when cancelled.
-        let result: SharedCreationResult<UncheckedProviderValue>
-        let disposer: BindingDisposer?
-    }
-
-    private enum AsyncSingletonState: @unchecked Sendable {
-        case inFlight(InFlight)
-        case resolved(CachedInstance)
-    }
-
     private struct RegisteredScope {
         let scope: any ScopeStorage
         let order: UInt64
@@ -80,11 +67,12 @@ package final class Container: Resolver, @unchecked Sendable {
         let entry: BindingEntry
     }
 
-    private let lock = NSRecursiveLock()
+    private let lock: NSRecursiveLock
     private let entries: [BindingKey: BindingEntry]
     private let declaredRoots: [DeclaredRoot]
-    private var asyncSingletons: [BindingKey: AsyncSingletonState] = [:]
-    private var completedInstances: [CachedInstance] = []
+    /// Custom-actor singles, created once and shared by concurrent resolutions.
+    private let asyncSingletons: AsyncCreationCache
+    private let completedInstances = CompletedInstances()
     private var asyncWaitEdges: [AsyncCreationIdentity: Set<AsyncCreationIdentity>] = [:]
     private var scopes: [ScopeIdentity: RegisteredScope] = [:]
     /// Scopes that have begun closing. They no longer occupy their `(kind, ID)` slot in
@@ -145,6 +133,9 @@ package final class Container: Resolver, @unchecked Sendable {
                 }
             }
         }
+        let lock = NSRecursiveLock()
+        self.lock = lock
+        asyncSingletons = AsyncCreationCache(lock: lock)
         let entries = collected.mapValues(BindingEntry.init)
         self.entries = entries
         declaredRoots = roots.compactMap { binding in
@@ -560,105 +551,15 @@ package final class Container: Resolver, @unchecked Sendable {
             try lock.withLock { try ensureActive() }
             return value
         }
-        // Cached values cannot introduce a creation cycle. Check before extending
-        // the task-local trace, which may outlive the provider in a child task.
-        if let cached = try lock.withLock({ () throws -> CachedInstance? in
-            try ensureActive()
-            guard case let .resolved(cached) = asyncSingletons[key] else {
-                return nil
-            }
-            return cached
-        }) {
-            return cached.value
-        }
-        return try await withAsyncResolution(of: key, context: ObjectIdentifier(self), source: binding.source) {
-            let captured = ResolutionContext.trace
-            let selected: AsyncSingletonState = try lock.withLock {
-                try ensureActive()
-                if let existing = asyncSingletons[key] {
-                    return existing
-                }
-                let token = UUID()
-                let identity = AsyncCreationIdentity(
-                    context: ObjectIdentifier(self), token: token, key: key
-                )
-                let result = SharedCreationResult<UncheckedProviderValue>()
-                let task = Task.detached { [self] in
-                    do {
-                        let value = try await AsyncCreationContext.$current.withValue(identity) {
-                            try await ResolutionContext.$trace.withValue(captured) {
-                                let value = UncheckedProviderValue(value: try await provider())
-                                recordAsyncSingletonCompletion(key: key, token: token, value: value)
-                                return value
-                            }
-                        }
-                        result.complete(with: .success(value))
-                        return value
-                    } catch {
-                        // Forgotten before waiters are resumed, so a later resolution retries the
-                        // provider even when every waiter was cancelled before the failure.
-                        forgetFailedAsyncSingleton(key: key, token: token)
-                        result.complete(with: .failure(error))
-                        throw error
-                    }
-                }
-                let inFlight = InFlight(identity: identity, task: task, result: result, disposer: binding.disposer)
-                asyncSingletons[key] = .inFlight(inFlight)
-                return .inFlight(inFlight)
-            }
-            switch selected {
-                case let .resolved(cached): return cached.value
-                case let .inFlight(inFlight):
-                    let waitEdge = try beginAsyncWait(on: inFlight.identity)
-                    defer { endAsyncWait(waitEdge) }
-                    // A cancelled waiter stops waiting at once, while the shared
-                    // creation keeps running and is still cached for other waiters.
-                    switch try await inFlight.result.value() {
-                        case let .success(value):
-                            return try finishAsyncSingleton(key: key, inFlight: inFlight, value: value).value
-                        case let .failure(error):
-                            // A creation cancelled because the application closed reports the closure.
-                            try lock.withLock { try ensureActive() }
-                            throw error
-                    }
-            }
-        }
-    }
-
-    private func finishAsyncSingleton(
-        key: BindingKey, inFlight: InFlight, value: UncheckedProviderValue
-    ) throws -> CachedInstance {
-        try lock.withLock {
-            try ensureActive()
-            if case let .resolved(cached) = asyncSingletons[key] {
-                return cached
-            }
-            // The provider task records success before publishing its result.
-            // Reaching this branch means closure state was invalidated.
-            throw SkeinError.applicationClosed
-        }
-    }
-
-    private func recordAsyncSingletonCompletion(
-        key: BindingKey, token: UUID, value: UncheckedProviderValue
-    ) {
-        lock.withLock {
-            guard case let .inFlight(current) = asyncSingletons[key],
-                  current.identity.token == token else {
-                return
-            }
-            let cached = CachedInstance(value: value.value, disposer: current.disposer)
-            asyncSingletons[key] = .resolved(cached)
-            completedInstances.append(cached)
-        }
-    }
-
-    private func forgetFailedAsyncSingleton(key: BindingKey, token: UUID) {
-        lock.withLock {
-            if case let .inFlight(current) = asyncSingletons[key], current.identity.token == token {
-                asyncSingletons.removeValue(forKey: key)
-            }
-        }
+        return try await asyncSingletons.resolve(
+            key: key,
+            binding: binding,
+            context: ObjectIdentifier(self),
+            container: self,
+            ensureActive: { try ensureActive() },
+            completed: completedInstances,
+            provider: provider
+        )
     }
 
     /// Creates and registers an empty scope.
@@ -815,7 +716,7 @@ package final class Container: Resolver, @unchecked Sendable {
         if DisposalContext.owners.contains(owner) {
             return
         }
-        guard var work = lock.withLock({ () -> (scopes: [any ScopeStorage], inFlight: [InFlight])? in
+        guard var work = lock.withLock({ () -> (scopes: [any ScopeStorage], inFlight: [Task<UncheckedProviderValue, Error>])? in
             guard case .active = state else {
                 return nil
             }
@@ -824,21 +725,15 @@ package final class Container: Resolver, @unchecked Sendable {
             let activeScopes = (Array(scopes.values) + closingScopes.values)
                 .sorted { $0.order > $1.order }
                 .map(\.scope)
-            let tasks = asyncSingletons.values.compactMap { state -> InFlight? in
-                guard case let .inFlight(value) = state else {
-                    return nil
-                }
-                return value
-            }
-            return (activeScopes, tasks)
+            return (activeScopes, asyncSingletons.creationsInProgress())
         }) else {
             await waitUntilClosed(); return
         }
 
         // A creation still running would only be disposed, so ask it to stop. A provider that
         // ignores cancellation still finishes, and its result is disposed below.
-        for inFlight in work.inFlight {
-            inFlight.task.cancel()
+        for task in work.inFlight {
+            task.cancel()
         }
         await DisposalContext.$owners.withValue(DisposalContext.owners.union([owner])) {
             for scope in work.scopes {
@@ -847,16 +742,15 @@ package final class Container: Resolver, @unchecked Sendable {
             work.scopes.removeAll()
             // Creations already run concurrently. Drop each task handle after
             // joining so completed tasks do not retain values during disposal.
-            while let inFlight = work.inFlight.popLast() {
-                _ = try? await inFlight.task.value
+            while let task = work.inFlight.popLast() {
+                _ = try? await task.value
             }
             var completed = lock.withLock {
                 for entry in entries.values {
                     entry.single = nil
                 }
                 asyncSingletons.removeAll()
-                defer { completedInstances.removeAll() }
-                return completedInstances
+                return completedInstances.removeAll()
             }
             while let instance = completed.popLast() {
                 await dispose(instance.value, using: instance.disposer)
