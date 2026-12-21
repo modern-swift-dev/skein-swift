@@ -451,9 +451,10 @@ package final class Container: Resolver, @unchecked Sendable {
             let resolver: any Resolver = scope
             switch binding.provider {
                 case let .mainActor(provider):
-                    let boxedBinding = UncheckedBinding(value: binding)
                     value = try await MainActor.run {
-                        try UncheckedProviderValue(value: scope.resolve(key: key, binding: boxedBinding.value) {
+                        // Looked up again on the main actor because bindings are not Sendable.
+                        let binding = try scopedBinding(for: key, scopeType: ObjectIdentifier(Kind.self))
+                        return try UncheckedProviderValue(value: scope.resolve(key: key, binding: binding) {
                             try provider(resolver)
                         })
                     }.value
