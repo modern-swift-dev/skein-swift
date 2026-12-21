@@ -595,6 +595,9 @@ package final class Container: Resolver, @unchecked Sendable {
                         result.complete(with: .success(value))
                         return value
                     } catch {
+                        // Forgotten before waiters are resumed, so a later resolution retries the
+                        // provider even when every waiter was cancelled before the failure.
+                        forgetFailedAsyncSingleton(key: key, token: token)
                         result.complete(with: .failure(error))
                         throw error
                     }
@@ -614,12 +617,6 @@ package final class Container: Resolver, @unchecked Sendable {
                         case let .success(value):
                             return try finishAsyncSingleton(key: key, inFlight: inFlight, value: value).value
                         case let .failure(error):
-                            lock.withLock {
-                                if case let .inFlight(current) = asyncSingletons[key],
-                                   current.identity.token == inFlight.identity.token {
-                                    asyncSingletons.removeValue(forKey: key)
-                                }
-                            }
                             throw error
                     }
             }
@@ -651,6 +648,14 @@ package final class Container: Resolver, @unchecked Sendable {
             let cached = CachedInstance(value: value.value, disposer: current.disposer)
             asyncSingletons[key] = .resolved(cached)
             completedInstances.append(cached)
+        }
+    }
+
+    private func forgetFailedAsyncSingleton(key: BindingKey, token: UUID) {
+        lock.withLock {
+            if case let .inFlight(current) = asyncSingletons[key], current.identity.token == token {
+                asyncSingletons.removeValue(forKey: key)
+            }
         }
     }
 

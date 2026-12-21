@@ -74,6 +74,61 @@ final class WaiterCancellationTests: XCTestCase {
         await scope.close()
     }
 
+    @MainActor func testFailedApplicationCreationWithoutWaitersIsRetriedByTheNextResolution() async throws {
+        let gate = LifecycleTestGate()
+        let attempts = LockedCounter()
+        let failures = LockedCounter()
+        let application = try SkeinApplication {
+            module {
+                actorSingle(SharedValue.self, isolatedTo: LifecycleTestActor.self) { @LifecycleTestActor _ in
+                    attempts.increment()
+                    guard attempts.value > 1 else {
+                        await gate.wait()
+                        failures.increment()
+                        throw ProviderFailure.failed
+                    }
+                    return SharedValue()
+                }
+            }
+        }
+
+        try await failCreationWithoutWaiters(gate: gate, failures: failures) {
+            _ = try await application.actorGet(SharedValue.self)
+        }
+
+        _ = try await application.actorGet(SharedValue.self)
+        XCTAssertEqual(attempts.value, 2)
+        await application.close()
+    }
+
+    @MainActor func testFailedScopeCreationWithoutWaitersIsRetriedByTheNextResolution() async throws {
+        let gate = LifecycleTestGate()
+        let attempts = LockedCounter()
+        let failures = LockedCounter()
+        let application = try SkeinApplication {
+            module {
+                actorScoped(SharedScope.self, SharedValue.self, isolatedTo: LifecycleTestActor.self) { @LifecycleTestActor _ in
+                    attempts.increment()
+                    guard attempts.value > 1 else {
+                        await gate.wait()
+                        failures.increment()
+                        throw ProviderFailure.failed
+                    }
+                    return SharedValue()
+                }
+            }
+        }
+        let scope = try application.createScope(SharedScope.self, id: 1)
+
+        try await failCreationWithoutWaiters(gate: gate, failures: failures) {
+            _ = try await scope.actorGet(SharedValue.self)
+        }
+
+        _ = try await scope.actorGet(SharedValue.self)
+        XCTAssertEqual(attempts.value, 2)
+        await application.close()
+    }
+
     /// A cancelled waiter inside a creation must remove its wait edge. Otherwise the
     /// awaited creation resolving the waiting one would be reported as a false cycle.
     @MainActor func testCancelledWaiterRemovesItsAsyncWaitEdge() async throws {
@@ -107,6 +162,24 @@ final class WaiterCancellationTests: XCTestCase {
 
         _ = try await waiting.value
         _ = try await awaited.value
+    }
+
+    /// Starts a creation through `resolve`, cancels its only waiter, then lets the creation fail.
+    @MainActor private func failCreationWithoutWaiters(
+        gate: LifecycleTestGate,
+        failures: LockedCounter,
+        _ resolve: @escaping @MainActor @Sendable () async throws -> Void
+    ) async throws {
+        let waiter = Task { try await resolve() }
+        await gate.waitForArrivals(1)
+        waiter.cancel()
+        await assertBareCancellation(waiter)
+        await gate.open()
+        while failures.value == 0 {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        // Lets the creation task finish handling the failure it just threw.
+        try await Task.sleep(for: .milliseconds(100))
     }
 
     @MainActor private func assertBareCancellation(

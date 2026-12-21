@@ -254,6 +254,9 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
                         result.complete(with: .success(value))
                         return value
                     } catch {
+                        // Forgotten before waiters are resumed, so a later resolution retries the
+                        // provider even when every waiter was cancelled before the failure.
+                        forgetFailure(key: key, token: token)
                         result.complete(with: .failure(error))
                         throw error
                     }
@@ -273,12 +276,6 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
                         case let .success(value):
                             return try self.finish(key: key, inFlight: inFlight, value: value).value
                         case let .failure(error):
-                            self.lock.withLock {
-                                if case let .inFlight(current) = self.asyncInstances[key],
-                                   current.identity.token == inFlight.identity.token {
-                                    self.asyncInstances.removeValue(forKey: key)
-                                }
-                            }
                             throw error
                     }
             }
@@ -306,6 +303,14 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
             let cached = Container.CachedInstance(value: value.value, disposer: current.disposer)
             asyncInstances[key] = .resolved(cached)
             completedInstances.append(cached)
+        }
+    }
+
+    private func forgetFailure(key: BindingKey, token: UUID) {
+        lock.withLock {
+            if case let .inFlight(current) = asyncInstances[key], current.identity.token == token {
+                asyncInstances.removeValue(forKey: key)
+            }
         }
     }
 

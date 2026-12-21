@@ -7,6 +7,7 @@
 - A single or factory provider that resolves through a scope no longer deadlocks when another thread creates a service in that scope or closes it. Skein now always takes the application's lock before a scope's lock, so creating a scoped service also holds the application's lock. Returning an already-created scoped service still uses only the scope's lock.
 - The synchronous `startSkeinIfNeeded` no longer replaces an application that its own builder installed. It now keeps that application and returns `false`.
 - The validated `startSkein(validation:_:)` and `startSkeinIfNeeded(validation:_:)` no longer replace an application that their own builder installed or began starting, which leaked that application undisposed. `startSkeinIfNeeded` now keeps it and returns `false`; `startSkein` throws `SkeinError.alreadyStarted`.
+- A custom-actor single or scoped creation that fails after all its waiters were cancelled is now retried by the next resolution. Previously the next caller received the old failure without the provider running again.
 - `stopSkeinAndClose()` called during a validated startup now awaits the cancelled startup, including disposal of the services its eager roots already created. It previously returned while that disposal was still pending.
 
 ### Changes
