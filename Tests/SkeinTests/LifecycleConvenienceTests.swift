@@ -163,6 +163,34 @@ private struct OtherConvenienceScope: SkeinScope {}
         XCTAssertEqual(try get(String.self), "installed by the builder")
     }
 
+    func testValidatedStartSkeinIfNeededKeepsAnApplicationInstalledWhileItsBuilderRan() async throws {
+        let didStart = try await startSkeinIfNeeded(validation: .declaredRoots) {
+            try? startSkein {
+                module { single(String.self) { _ in "installed by the builder" } }
+            }
+            return [module { single(String.self) { _ in "outer" } }]
+        }
+
+        XCTAssertFalse(didStart)
+        XCTAssertEqual(try get(String.self), "installed by the builder")
+    }
+
+    func testValidatedStartSkeinRejectsAnApplicationInstalledWhileItsBuilderRan() async throws {
+        do {
+            try await startSkein(validation: .declaredRoots) {
+                try? startSkein {
+                    module { single(String.self) { _ in "installed by the builder" } }
+                }
+                return [module { single(String.self) { _ in "outer" } }]
+            }
+            XCTFail("Expected the outer validated startup to be rejected")
+        } catch {
+            XCTAssertEqual(error as? SkeinError, .alreadyStarted)
+        }
+
+        XCTAssertEqual(try get(String.self), "installed by the builder")
+    }
+
     func testStartSkeinIfNeededThrowsInvalidConstructionWhenStopped() async {
         XCTAssertThrowsError(
             try startSkeinIfNeeded {

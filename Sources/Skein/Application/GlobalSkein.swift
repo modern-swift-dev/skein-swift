@@ -121,7 +121,8 @@ public var currentSkeinValidationReport: GraphValidationReport? {
 /// - Parameters:
 ///   - validation: The startup validation policy.
 ///   - configure: The builder that declares the application's modules.
-/// - Returns: `true` when this call created the shared startup task; otherwise `false`.
+/// - Returns: `true` when this call created the shared startup task; otherwise `false`, including
+///   when `configure` itself installed or began starting an application, which is then kept.
 /// - Throws: An error produced by application construction or validation.
 @discardableResult
 @MainActor public func startSkeinIfNeeded(
@@ -137,16 +138,18 @@ public var currentSkeinValidationReport: GraphValidationReport? {
     validation: ValidationPolicy,
     _ configure: @MainActor () -> [Module]
 ) throws -> (task: Task<SkeinApplication, Error>, isOwner: Bool) {
-    let snapshot = GlobalSkein.lock.withLock { GlobalSkein.state }
-    switch snapshot {
-        case let .starting(startup): return (startup.task, false)
-        case let .started(application): return (Task { application }, false)
-        case .idle: break
+    if let existing = existingStartup() {
+        return existing
     }
 
     // The builder is main-actor isolated and is evaluated exactly once before
     // validation starts. The task itself owns the asynchronous startup work.
     let modules = configure()
+    // Startup only changes state on the main actor, so the state can only have changed if
+    // `configure` started Skein itself; keep that application or startup instead of replacing it.
+    if let existing = existingStartup() {
+        return existing
+    }
     let token = UUID()
     let task = Task<SkeinApplication, Error> { @MainActor in
         do {
@@ -188,6 +191,15 @@ public var currentSkeinValidationReport: GraphValidationReport? {
         GlobalSkein.state = .starting(.init(token: token, task: task))
     }
     return (task, true)
+}
+
+/// The startup that a validated startup must join instead of starting its own, if any.
+private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner: Bool)? {
+    switch GlobalSkein.lock.withLock({ GlobalSkein.state }) {
+        case let .starting(startup): (startup.task, false)
+        case let .started(application): (Task { application }, false)
+        case .idle: nil
+    }
 }
 
 /// Resolves a main-actor service from the process-wide application.
