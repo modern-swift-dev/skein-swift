@@ -73,6 +73,8 @@ package final class Container: Resolver, @unchecked Sendable {
     /// Custom-actor singles, created once and shared by concurrent resolutions.
     private let asyncSingletons: AsyncCreationCache
     private let completedInstances = CompletedInstances()
+    /// Claims that let one thread at a time create each synchronous single or scoped service.
+    package let synchronousCreations = SynchronousCreationGate()
     private var asyncWaitEdges: [AsyncCreationIdentity: Set<AsyncCreationIdentity>] = [:]
     private var scopes: [ScopeIdentity: RegisteredScope] = [:]
     /// Scopes that have begun closing. They no longer occupy their `(kind, ID)` slot in
@@ -521,22 +523,43 @@ package final class Container: Resolver, @unchecked Sendable {
         }
     }
 
+    /// Resolves a synchronous single or factory binding. No lock is held while the provider runs.
     private func resolveSynchronousRoot(
         key: BindingKey, entry: BindingEntry, binding: Binding, provider: () throws -> Any
     ) throws -> Any {
-        lock.lock()
-        defer { lock.unlock() }
-        try ensureActive()
-        if let cached = entry.single {
+        let context = ObjectIdentifier(self)
+        guard case .single = binding.lifetime else {
+            // A factory caches nothing, so concurrent resolutions need no coordination.
+            try lock.withLock { try ensureActive() }
+            return try withResolution(of: key, context: context, source: binding.source, provider)
+        }
+        if let cached = try cachedSingle(in: entry) {
             return cached.value
         }
-        let value = try withResolution(of: key, context: ObjectIdentifier(self), source: binding.source, provider)
-        if case .single = binding.lifetime {
-            let cached = CachedInstance(value: value, disposer: binding.disposer)
-            entry.single = cached
-            completedInstances.append(cached)
+        return try withResolution(of: key, context: context, source: binding.source) {
+            try synchronousCreations.withExclusiveCreation(of: key, in: context) {
+                // Checked again: another thread may have created the service, or closing may have
+                // begun, while this one waited for the claim.
+                if let cached = try cachedSingle(in: entry) {
+                    return cached.value
+                }
+                let value = try provider()
+                // Cached even if closing began meanwhile: closing waits for this creation, then disposes it.
+                lock.withLock {
+                    let cached = CachedInstance(value: value, disposer: binding.disposer)
+                    entry.single = cached
+                    completedInstances.append(cached)
+                }
+                return value
+            }
         }
-        return value
+    }
+
+    private func cachedSingle(in entry: BindingEntry) throws -> CachedInstance? {
+        try lock.withLock {
+            try ensureActive()
+            return entry.single
+        }
     }
 
     private func resolveAsyncRoot(
@@ -626,22 +649,6 @@ package final class Container: Resolver, @unchecked Sendable {
         return scope
     }
 
-    /// Runs an operation while holding the application's lock.
-    ///
-    /// Skein takes its locks in one order: the application's lock before any scope's lock. A scope
-    /// creates services under both, in that order, so it cannot deadlock with a root provider that
-    /// resolves through the scope while already holding the application's lock. The lock is
-    /// recursive, so `body` may resolve root bindings.
-    ///
-    /// - Parameter body: The operation to run.
-    /// - Returns: The result of `body`.
-    /// - Throws: The error thrown by `body`.
-    package func withApplicationLock<Result>(_ body: () throws -> Result) rethrows -> Result {
-        lock.lock()
-        defer { lock.unlock() }
-        return try body()
-    }
-
     /// Frees a scope's `(kind, ID)` slot because the scope has begun closing.
     ///
     /// A replacement scope with the same kind and ID can be created immediately. The container
@@ -710,6 +717,7 @@ package final class Container: Resolver, @unchecked Sendable {
     ///
     /// Closing is idempotent. Concurrent callers wait for the first close operation to finish.
     /// Custom-actor creations still in progress are cancelled and awaited, and their results disposed.
+    /// Synchronous creations still in progress are awaited, and their results disposed.
     /// Cached references are released as each instance finishes disposal.
     package func close() async {
         let owner = ObjectIdentifier(self)
@@ -745,6 +753,8 @@ package final class Container: Resolver, @unchecked Sendable {
             while let task = work.inFlight.popLast() {
                 _ = try? await task.value
             }
+            // Synchronous creations that began before closing cache their services; dispose of those too.
+            await synchronousCreations.waitUntilIdle(in: owner)
             var completed = lock.withLock {
                 for entry in entries.values {
                     entry.single = nil

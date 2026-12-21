@@ -4,7 +4,7 @@
 
 ### Fixes
 
-- A single or factory provider that resolves through a scope no longer deadlocks when another thread creates a service in that scope or closes it. Skein now always takes the application's lock before a scope's lock, so creating a scoped service also holds the application's lock. Returning an already-created scoped service still uses only the scope's lock.
+- A single or factory provider that resolves through a scope no longer deadlocks when another thread creates a service in that scope or closes it. Synchronous providers no longer run under any lock (see Behaviour changes).
 - The synchronous `startSkeinIfNeeded` no longer replaces an application that its own builder installed. It now keeps that application and returns `false`.
 - The validated `startSkein(validation:_:)` and `startSkeinIfNeeded(validation:_:)` no longer replace an application that their own builder installed or began starting, which leaked that application undisposed. `startSkeinIfNeeded` now keeps it and returns `false`; `startSkein` throws `SkeinError.alreadyStarted`.
 - A custom-actor single or scoped creation that fails after all its waiters were cancelled is now retried by the next resolution. Previously the next caller received the old failure without the provider running again.
@@ -16,6 +16,7 @@
 
 ### Behaviour changes
 
+- Synchronous providers (`single`, `factory`, `scoped` and their `nonisolated...` forms) no longer run while the application's lock, or a scope's lock, is held. A slow provider on one thread no longer blocks other threads, including the main actor, that resolve or create *other* bindings of that application or its scopes, and factory resolutions run concurrently. Each single or scoped service is still created exactly once: a thread that needs a service another thread is creating waits for it. Two threads that would each wait for a service the other is creating now fail with `SkeinError.circularDependency` instead of deadlocking. Closing waits for synchronous creations already in progress and disposes of their services.
 - Closing an application or scope now cancels the custom-actor creations still in progress there before awaiting them. A provider that honours cancellation no longer keeps `close()` waiting, and callers waiting for such a creation fail with `SkeinError.applicationClosed` or `SkeinError.scopeClosed` as the underlying error. A provider that ignores cancellation still runs to completion and its result is disposed.
 
 ### Performance

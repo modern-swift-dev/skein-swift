@@ -157,8 +157,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
 
     /// Resolves and caches a synchronous scoped binding.
     ///
-    /// A cached service is returned under this scope's lock alone. Creating a service also takes the
-    /// application's lock first, keeping Skein's lock order (see ``Container/withApplicationLock(_:)``).
+    /// No lock is held while the provider runs. One thread at a time creates the service; another
+    /// thread that needs it meanwhile waits for it, while other bindings resolve unaffected.
     ///
     /// - Parameters:
     ///   - key: The key of the binding being resolved.
@@ -169,27 +169,33 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     package func resolve(
         key: BindingKey, binding: Binding, provider: () throws -> Any
     ) throws -> Any {
-        if let cached = try lock.withLock({ () throws -> Container.CachedInstance? in
-            try ensureActiveLocked()
-            return instances[key]
-        }) {
+        if let cached = try cachedInstance(for: key) {
             return cached.value
         }
-        return try container.withApplicationLock {
-            lock.lock()
-            defer { lock.unlock() }
-            // Checked again: another thread may have created the service or begun closing meanwhile.
-            try ensureActiveLocked()
-            if let cached = instances[key] {
-                return cached.value
+        let context = ObjectIdentifier(self)
+        return try container.withResolution(of: key, context: context, source: binding.source) {
+            try container.synchronousCreations.withExclusiveCreation(of: key, in: context) {
+                // Checked again: another thread may have created the service, or closing may have
+                // begun, while this one waited for the claim.
+                if let cached = try cachedInstance(for: key) {
+                    return cached.value
+                }
+                let value = try provider()
+                // Cached even if closing began meanwhile: closing waits for this creation, then disposes it.
+                lock.withLock {
+                    let cached = Container.CachedInstance(value: value, disposer: binding.disposer)
+                    instances[key] = cached
+                    completedInstances.append(cached)
+                }
+                return value
             }
-            let value = try container.withResolution(
-                of: key, context: ObjectIdentifier(self), source: binding.source, provider
-            )
-            let cached = Container.CachedInstance(value: value, disposer: binding.disposer)
-            instances[key] = cached
-            completedInstances.append(cached)
-            return value
+        }
+    }
+
+    private func cachedInstance(for key: BindingKey) throws -> Container.CachedInstance? {
+        try lock.withLock {
+            try ensureActiveLocked()
+            return instances[key]
         }
     }
 
@@ -250,7 +256,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         }
         // Free the (kind, ID) slot now so a replacement scope can be created while this one is
         // still disposing; the application keeps awaiting this scope. Called after releasing this
-        // scope's lock to keep Skein's lock order (see ``Container/withApplicationLock(_:)``).
+        // scope's lock: Skein never takes the application's lock while holding a scope's lock.
         container.beginClosingScope(self, identity: identity)
 
         // A creation still running would only be disposed, so ask it to stop. A provider that
@@ -262,6 +268,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
             while let task = inFlight.popLast() {
                 _ = try? await task.value
             }
+            // Synchronous creations that began before closing cache their services; dispose of those too.
+            await container.synchronousCreations.waitUntilIdle(in: owner)
             var completed = lock.withLock {
                 instances.removeAll()
                 asyncInstances.removeAll()
