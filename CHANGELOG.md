@@ -14,6 +14,10 @@
 
 - `SkeinApplication.createScope` declares `throws(SkeinError)` in all three overloads, so callers can catch its failures without casting. Existing call sites compile unchanged.
 
+### Behaviour changes
+
+- Closing an application or scope now cancels the custom-actor creations still in progress there before awaiting them. A provider that honours cancellation no longer keeps `close()` waiting, and callers waiting for such a creation fail with `SkeinError.applicationClosed` or `SkeinError.scopeClosed` as the underlying error. A provider that ignores cancellation still runs to completion and its result is disposed.
+
 ### Performance
 
 - Resolving an already-created single or scoped service is about 2.4× faster: each lookup now does one hash lookup and copies no large values. Bindings, qualifier keys and cached services are stored behind single references, and non-assisted resolution no longer builds generic metadata on every call.

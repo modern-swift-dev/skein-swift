@@ -617,6 +617,8 @@ package final class Container: Resolver, @unchecked Sendable {
                         case let .success(value):
                             return try finishAsyncSingleton(key: key, inFlight: inFlight, value: value).value
                         case let .failure(error):
+                            // A creation cancelled because the application closed reports the closure.
+                            try lock.withLock { try ensureActive() }
                             throw error
                     }
             }
@@ -806,6 +808,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// Closes all scopes and disposes completed singleton instances.
     ///
     /// Closing is idempotent. Concurrent callers wait for the first close operation to finish.
+    /// Custom-actor creations still in progress are cancelled and awaited, and their results disposed.
     /// Cached references are released as each instance finishes disposal.
     package func close() async {
         let owner = ObjectIdentifier(self)
@@ -832,6 +835,11 @@ package final class Container: Resolver, @unchecked Sendable {
             await waitUntilClosed(); return
         }
 
+        // A creation still running would only be disposed, so ask it to stop. A provider that
+        // ignores cancellation still finishes, and its result is disposed below.
+        for inFlight in work.inFlight {
+            inFlight.task.cancel()
+        }
         await DisposalContext.$owners.withValue(DisposalContext.owners.union([owner])) {
             for scope in work.scopes {
                 await scope.close()

@@ -129,6 +129,60 @@ final class WaiterCancellationTests: XCTestCase {
         await application.close()
     }
 
+    @MainActor func testClosingTheApplicationCancelsACreationInProgress() async throws {
+        let started = LockedCounter()
+        let application = try SkeinApplication {
+            module {
+                actorSingle(SharedValue.self, isolatedTo: LifecycleTestActor.self) { @LifecycleTestActor _ in
+                    started.increment()
+                    try await Task.sleep(for: .seconds(30))
+                    return SharedValue()
+                }
+            }
+        }
+        let waiter = Task { try await application.actorGet(SharedValue.self) }
+        while started.value == 0 {
+            await Task.yield()
+        }
+
+        let closed = expectation(description: "application closed")
+        Task {
+            await application.close()
+            closed.fulfill()
+        }
+        await fulfillment(of: [closed], timeout: 5)
+
+        await assertUnderlyingError(of: waiter, is: .applicationClosed)
+    }
+
+    @MainActor func testClosingAScopeCancelsACreationInProgress() async throws {
+        let started = LockedCounter()
+        let application = try SkeinApplication {
+            module {
+                actorScoped(SharedScope.self, SharedValue.self, isolatedTo: LifecycleTestActor.self) { @LifecycleTestActor _ in
+                    started.increment()
+                    try await Task.sleep(for: .seconds(30))
+                    return SharedValue()
+                }
+            }
+        }
+        let scope = try application.createScope(SharedScope.self, id: 1)
+        let waiter = Task { try await scope.actorGet(SharedValue.self) }
+        while started.value == 0 {
+            await Task.yield()
+        }
+
+        let closed = expectation(description: "scope closed")
+        Task {
+            await scope.close()
+            closed.fulfill()
+        }
+        await fulfillment(of: [closed], timeout: 5)
+
+        await assertUnderlyingError(of: waiter, is: .scopeClosed(scope: String(reflecting: SharedScope.self), id: "1"))
+        await application.close()
+    }
+
     /// A cancelled waiter inside a creation must remove its wait edge. Otherwise the
     /// awaited creation resolving the waiting one would be reported as a false cycle.
     @MainActor func testCancelledWaiterRemovesItsAsyncWaitEdge() async throws {
@@ -180,6 +234,21 @@ final class WaiterCancellationTests: XCTestCase {
         }
         // Lets the creation task finish handling the failure it just threw.
         try await Task.sleep(for: .milliseconds(100))
+    }
+
+    @MainActor private func assertUnderlyingError(
+        of task: Task<some Any, Error>,
+        is expected: SkeinError,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        do {
+            _ = try await task.value
+            XCTFail("Expected the waiter to throw", file: file, line: line)
+        } catch {
+            let underlying = (error as? SkeinResolutionError)?.underlying as? SkeinError
+            XCTAssertEqual(underlying, expected, "Unexpected error \(error)", file: file, line: line)
+        }
     }
 
     @MainActor private func assertBareCancellation(

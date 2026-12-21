@@ -276,6 +276,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
                         case let .success(value):
                             return try self.finish(key: key, inFlight: inFlight, value: value).value
                         case let .failure(error):
+                            // A creation cancelled because the scope closed reports the closure.
+                            try self.ensureActive()
                             throw error
                     }
             }
@@ -318,6 +320,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     ///
     /// Closing is idempotent. Concurrent callers wait for the first close operation to finish,
     /// and subsequent resolution attempts, including inherited root bindings, fail because the scope is closed.
+    /// Custom-actor creations still in progress in this scope are cancelled and awaited, and their results
+    /// disposed; a provider that ignores cancellation delays closing until it returns.
     /// Cached references are released as each instance finishes disposal.
     ///
     /// Until it is closed, the scope is owned by the application that created it: the application
@@ -351,6 +355,11 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         // scope's lock to keep Skein's lock order (see ``Container/withApplicationLock(_:)``).
         container.beginClosingScope(self, identity: identity)
 
+        // A creation still running would only be disposed, so ask it to stop. A provider that
+        // ignores cancellation still finishes, and its result is disposed below.
+        for pending in inFlight {
+            pending.task.cancel()
+        }
         await DisposalContext.$owners.withValue(DisposalContext.owners.union([owner])) {
             while let pending = inFlight.popLast() {
                 _ = try? await pending.task.value
