@@ -119,10 +119,18 @@
             defer { host.close() }
             host.layout()
             // A freshly shown hosting window may re-render its whole tree on every update until
-            // UIKit finishes activating it. Let it settle so only wrapper-caused evaluations count.
-            RunLoop.main.run(until: Date().addingTimeInterval(0.25))
-            host.layout()
-            let initialEvaluations = counter.value
+            // UIKit finishes activating it, which takes longer on a busy machine. Wait for an update
+            // that leaves the probe alone so only wrapper-caused evaluations count.
+            var initialEvaluations: Int
+            let deadline = Date().addingTimeInterval(10)
+            repeat {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.25))
+                host.layout()
+                initialEvaluations = counter.value
+                controls.tick += 1
+                host.layout()
+            } while counter.value != initialEvaluations && Date() < deadline
+            initialEvaluations = counter.value
             XCTAssertGreaterThan(initialEvaluations, 0, "The probe view was never rendered", file: file, line: line)
 
             for _ in 0 ..< 3 {
