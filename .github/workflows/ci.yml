@@ -46,6 +46,21 @@ jobs:
       - name: Release tests
         run: swift test -c release 2>&1 | mint run --no-install cpisciotta/xcbeautify -q
 
+  thread-sanitizer:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install xcbeautify
+        run: |
+          brew install mint
+          mint install cpisciotta/xcbeautify
+      - name: Verify Swift 6.3
+        run: swift --version | grep -F 'Swift version 6.3'
+      - name: Test with the Thread Sanitizer
+        run: make test-thread-sanitizer
+
   apple:
     runs-on: macos-26
     env:

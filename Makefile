@@ -10,7 +10,7 @@ WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 11 (46
 VISIONOS_DESTINATION ?= platform=visionOS Simulator,name=Apple Vision Pro,OS=latest
 
 .PHONY: setup lint format documentation test test-swift test-examples test-linux test-macos \
-	test-ios test-tvos test-watchos test-visionos test-apple test-all
+	test-ios test-tvos test-watchos test-visionos test-apple test-thread-sanitizer test-all
 
 setup:
 
@@ -56,6 +56,11 @@ test-swift:
 
 test: test-swift
 
+# Built in its own scratch path so it does not invalidate the regular debug build.
+test-thread-sanitizer:
+	set -o pipefail && \
+	swift test --sanitize=thread --scratch-path .build/thread-sanitizer | mint run --no-install cpisciotta/xcbeautify -q
+
 test-examples:
 	set -o pipefail && \
 	swift test --package-path Examples | mint run --no-install cpisciotta/xcbeautify -q
@@ -80,7 +85,7 @@ test-visionos:
 
 test-apple: test-macos test-ios test-tvos test-watchos test-visionos
 
-test-all: test-apple test-examples test-linux
+test-all: test-apple test-thread-sanitizer test-examples test-linux
 
 .PHONY: lint-workflows
 
