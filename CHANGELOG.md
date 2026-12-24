@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 (2026-12-24)
 
 ### Fixes
 
@@ -12,6 +12,7 @@
 
 ### Changes
 
+- Skein requires Swift 6.4.
 - `SkeinApplication.createScope` declares `throws(SkeinError)` in all three overloads, so callers can catch its failures without casting. Existing call sites compile unchanged.
 
 ### Behaviour changes

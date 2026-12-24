@@ -778,7 +778,7 @@ package final class Container: Resolver, @unchecked Sendable {
     }
 
     private func waitUntilClosed() async {
-        await withCheckedContinuation(isolation: nil) { continuation in
+        await withCheckedContinuation { continuation in
             lock.withLock {
                 if case .closed = state {
                     continuation.resume()
@@ -829,7 +829,7 @@ package final class Container: Resolver, @unchecked Sendable {
             throw SkeinError.circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
         }
         let entry = ResolutionTraceEntry(key: key, context: context, source: source)
-        return try await ResolutionContext.$trace.withValue(ResolutionTrace(entry: entry, parent: trace), operation: resolve)
+        return try await ResolutionContext.$trace.withValue(ResolutionTrace(entry: entry, parent: trace)) { try await resolve() }
     }
 
     /// Records a wait on an in-flight asynchronous creation.
