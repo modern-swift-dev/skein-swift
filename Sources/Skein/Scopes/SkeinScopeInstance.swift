@@ -289,7 +289,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     }
 
     private func waitUntilClosed() async {
-        await withCheckedContinuation(isolation: nil) { continuation in
+        await withCheckedContinuation { continuation in
             lock.withLock {
                 if case .closed = state {
                     continuation.resume()

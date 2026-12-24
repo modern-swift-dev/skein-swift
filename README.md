@@ -16,7 +16,7 @@ Add `https://github.com/modern-swift-dev/skein-swift` as a package dependency in
 dependencies: [
     .package(
         url: "https://github.com/modern-swift-dev/skein-swift",
-        from: "1.0.1"
+        from: "1.2.0"
     )
 ]
 ```
