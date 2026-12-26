@@ -19,7 +19,7 @@
         ///
         /// - Parameter qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
-        static func plain(qualifier: (any SkeinQualifier)?) -> Self {
+        static func plain(qualifier: any SkeinQualifier?) -> Self {
             Self(configuration: configuration(scope: nil, qualifier: qualifier), usesEnvironment: true, resolve: { environment in
                 try environment.requireApplication().get(Model.self, qualifier: qualifier)
             }, initialResult: nil)
@@ -31,7 +31,7 @@
         ///   - arguments: The assisted arguments passed to the provider.
         ///   - qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
-        static func assisted(arguments: some Any, qualifier: (any SkeinQualifier)?) -> Self {
+        static func assisted(arguments: some Any, qualifier: any SkeinQualifier?) -> Self {
             Self(configuration: configuration(scope: nil, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
                 try environment.requireApplication().get(Model.self, arguments: arguments, qualifier: qualifier)
             }, initialResult: nil)
@@ -43,7 +43,7 @@
         ///   - kind: The scope kind to resolve from.
         ///   - qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
-        static func inScope(_ kind: (some SkeinScope).Type, qualifier: (any SkeinQualifier)?) -> Self {
+        static func inScope(_ kind: (some SkeinScope).Type, qualifier: any SkeinQualifier?) -> Self {
             Self(configuration: configuration(scope: kind, qualifier: qualifier), usesEnvironment: true, resolve: { environment in
                 try environment.scopes.scope(kind).get(Model.self, qualifier: qualifier)
             }, initialResult: nil)
@@ -59,7 +59,7 @@
         static func inScope(
             _ kind: (some SkeinScope).Type,
             arguments: some Any,
-            qualifier: (any SkeinQualifier)?
+            qualifier: any SkeinQualifier?
         ) -> Self {
             Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
                 try environment.scopes.scope(kind).get(Model.self, arguments: arguments, qualifier: qualifier)
@@ -67,8 +67,8 @@
         }
 
         private static func configuration(
-            scope: (any SkeinScope.Type)?,
-            qualifier: (any SkeinQualifier)?
+            scope: any SkeinScope.Type?,
+            qualifier: any SkeinQualifier?
         ) -> ResolutionConfiguration {
             #if DEBUG
                 ResolutionConfiguration(
@@ -83,8 +83,8 @@
         }
 
         private static func configuration(
-            scope: (any SkeinScope.Type)?,
-            qualifier: (any SkeinQualifier)?,
+            scope: any SkeinScope.Type?,
+            qualifier: any SkeinQualifier?,
             arguments: some Any
         ) -> ResolutionConfiguration {
             #if DEBUG

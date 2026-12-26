@@ -65,7 +65,7 @@
 
         deinit {
             // Erased so the closing task does not capture the generic scope kind.
-            if let scope = scope as (any ScopeStorage)? {
+            if let scope = scope as any ScopeStorage? {
                 Task { await scope.close() }
             }
         }

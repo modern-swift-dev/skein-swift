@@ -98,7 +98,7 @@
         /// - Parameter qualifier: An optional qualifier selecting a specific binding.
         /// - Returns: A property-wrapper value configured for deferred resolution.
         public static func resolving(
-            qualifier: (any SkeinQualifier)? = nil
+            qualifier: any SkeinQualifier? = nil
         ) -> Self {
             Self(request: .plain(qualifier: qualifier))
         }
@@ -114,7 +114,7 @@
         /// - Returns: A property-wrapper value configured for deferred resolution.
         public static func resolving(
             arguments: some Any,
-            qualifier: (any SkeinQualifier)? = nil
+            qualifier: any SkeinQualifier? = nil
         ) -> Self {
             Self(request: .assisted(arguments: arguments, qualifier: qualifier))
         }
@@ -130,7 +130,7 @@
         ///   - kind: The scope kind to resolve from.
         ///   - qualifier: An optional qualifier selecting a specific binding.
         /// - Returns: A property-wrapper value configured for deferred resolution.
-        public static func resolving(in kind: (some SkeinScope).Type, qualifier: (any SkeinQualifier)? = nil) -> Self {
+        public static func resolving(in kind: (some SkeinScope).Type, qualifier: any SkeinQualifier? = nil) -> Self {
             Self(request: .inScope(kind, qualifier: qualifier))
         }
 
@@ -146,7 +146,7 @@
         public static func resolving(
             in kind: (some SkeinScope).Type,
             arguments: some Any,
-            qualifier: (any SkeinQualifier)? = nil
+            qualifier: any SkeinQualifier? = nil
         ) -> Self {
             Self(request: .inScope(kind, arguments: arguments, qualifier: qualifier))
         }

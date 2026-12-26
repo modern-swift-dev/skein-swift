@@ -62,7 +62,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     /// - Throws: A resolution error, a scope-lifecycle error, or an error from the provider.
     @MainActor public func get<Service>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try container.resolveMainActorInScope(
             self, type: type, qualifier: qualifier, arguments: nil
@@ -80,7 +80,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     @MainActor public func get<Service>(
         _ type: Service.Type = Service.self,
         arguments: some Any,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) throws -> Service {
         try container.resolveMainActorInScope(
             self, type: type, qualifier: qualifier, arguments: AssistedArguments(arguments)
@@ -96,7 +96,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     /// - Throws: A resolution error, a scope-lifecycle error, or an error from the provider.
     public func nonisolatedGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try container.resolveNonisolatedInScope(
             self, type: type, qualifier: qualifier, arguments: nil
@@ -114,7 +114,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     public func nonisolatedGet<Service: Sendable>(
         _ type: Service.Type = Service.self,
         arguments: some Sendable,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) throws -> Service {
         try container.resolveNonisolatedInScope(
             self, type: type, qualifier: qualifier, arguments: AssistedArguments(arguments)
@@ -130,7 +130,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     /// - Throws: A resolution error, a scope-lifecycle error, or an error from the provider.
     public func actorGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) async throws -> Service {
         try await container.resolveActorInScope(
             self, type: type, qualifier: qualifier, arguments: nil
@@ -148,7 +148,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     public func actorGet<Service: Sendable>(
         _ type: Service.Type = Service.self,
         arguments: some Sendable,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) async throws -> Service {
         try await container.resolveActorInScope(
             self, type: type, qualifier: qualifier, arguments: AssistedArguments(arguments)

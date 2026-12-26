@@ -211,7 +211,7 @@ private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner:
 /// - Throws: ``SkeinError/notStarted`` or a resolution error.
 @MainActor public func get<Service>(
     _ type: Service.Type = Service.self,
-    qualifier: (any SkeinQualifier)? = nil
+    qualifier: any SkeinQualifier? = nil
 ) throws -> Service {
     try installedApplication().get(type, qualifier: qualifier)
 }
@@ -227,7 +227,7 @@ private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner:
 @MainActor public func get<Service>(
     _ type: Service.Type = Service.self,
     arguments: some Any,
-    qualifier: (any SkeinQualifier)? = nil
+    qualifier: any SkeinQualifier? = nil
 ) throws -> Service {
     try installedApplication().get(type, arguments: arguments, qualifier: qualifier)
 }
@@ -241,7 +241,7 @@ private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner:
 /// - Throws: ``SkeinError/notStarted`` or a resolution error.
 public func nonisolatedGet<Service: Sendable>(
     _ type: Service.Type = Service.self,
-    qualifier: (any SkeinQualifier)? = nil
+    qualifier: any SkeinQualifier? = nil
 ) throws -> Service {
     try installedApplication().nonisolatedGet(type, qualifier: qualifier)
 }
@@ -257,7 +257,7 @@ public func nonisolatedGet<Service: Sendable>(
 public func nonisolatedGet<Service: Sendable>(
     _ type: Service.Type = Service.self,
     arguments: some Sendable,
-    qualifier: (any SkeinQualifier)? = nil
+    qualifier: any SkeinQualifier? = nil
 ) throws -> Service {
     try installedApplication().nonisolatedGet(type, arguments: arguments, qualifier: qualifier)
 }
@@ -271,7 +271,7 @@ public func nonisolatedGet<Service: Sendable>(
 /// - Throws: ``SkeinError/notStarted`` or a resolution error.
 public func actorGet<Service: Sendable>(
     _ type: Service.Type = Service.self,
-    qualifier: (any SkeinQualifier)? = nil
+    qualifier: any SkeinQualifier? = nil
 ) async throws -> Service {
     try await installedApplication().actorGet(type, qualifier: qualifier)
 }
@@ -287,7 +287,7 @@ public func actorGet<Service: Sendable>(
 public func actorGet<Service: Sendable>(
     _ type: Service.Type = Service.self,
     arguments: some Sendable,
-    qualifier: (any SkeinQualifier)? = nil
+    qualifier: any SkeinQualifier? = nil
 ) async throws -> Service {
     try await installedApplication().actorGet(type, arguments: arguments, qualifier: qualifier)
 }

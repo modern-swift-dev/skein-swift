@@ -52,7 +52,7 @@ public final class SkeinApplication: Resolver, Sendable {
     /// - Throws: A resolution error when the binding cannot produce the requested service.
     @MainActor public func get<Service>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try container.get(type, qualifier: qualifier)
     }
@@ -68,7 +68,7 @@ public final class SkeinApplication: Resolver, Sendable {
     @MainActor public func get<Service>(
         _ type: Service.Type = Service.self,
         arguments: some Any,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) throws -> Service {
         try container.assistedGet(type, arguments: arguments, qualifier: qualifier)
     }
@@ -82,7 +82,7 @@ public final class SkeinApplication: Resolver, Sendable {
     /// - Throws: A resolution error when the binding cannot produce the requested service.
     public func nonisolatedGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try container.nonisolatedGet(type, qualifier: qualifier)
     }
@@ -98,7 +98,7 @@ public final class SkeinApplication: Resolver, Sendable {
     public func nonisolatedGet<Service: Sendable>(
         _ type: Service.Type = Service.self,
         arguments: some Sendable,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) throws -> Service {
         try container.nonisolatedAssistedGet(type, arguments: arguments, qualifier: qualifier)
     }
@@ -112,7 +112,7 @@ public final class SkeinApplication: Resolver, Sendable {
     /// - Throws: A resolution error when the binding cannot produce the requested service.
     public func actorGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) async throws -> Service {
         try await container.actorGet(type, qualifier: qualifier)
     }
@@ -128,7 +128,7 @@ public final class SkeinApplication: Resolver, Sendable {
     public func actorGet<Service: Sendable>(
         _ type: Service.Type = Service.self,
         arguments: some Sendable,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) async throws -> Service {
         try await container.actorAssistedGet(type, arguments: arguments, qualifier: qualifier)
     }
@@ -194,7 +194,7 @@ public final class SkeinApplication: Resolver, Sendable {
         id: some Hashable & Sendable,
         seeding service: Service,
         as serviceType: Service.Type,
-        qualifier: (any SkeinQualifier)? = nil
+        qualifier: any SkeinQualifier? = nil
     ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
         try container.createScope(type, id: id, seeding: service, as: serviceType, qualifier: qualifier)
     }

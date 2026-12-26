@@ -12,7 +12,7 @@ public protocol SkeinResolver: AnyObject, Sendable {
     /// - Throws: A resolution error or an error thrown by the binding's provider.
     @MainActor func get<Service>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service
 
     /// Resolves a sendable service without actor isolation.
@@ -24,7 +24,7 @@ public protocol SkeinResolver: AnyObject, Sendable {
     /// - Throws: A resolution error or an error thrown by the binding's provider.
     func nonisolatedGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service
 
     /// Resolves a sendable service that may require an actor-isolated provider.
@@ -36,7 +36,7 @@ public protocol SkeinResolver: AnyObject, Sendable {
     /// - Throws: A resolution error or an error thrown by the binding's provider.
     func actorGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) async throws -> Service
 }
 
@@ -56,7 +56,7 @@ public extension SkeinResolver {
     /// - Parameter qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution error or an error thrown by the binding's provider.
-    @MainActor func get<Service>(qualifier: (any SkeinQualifier)? = nil) throws -> Service {
+    @MainActor func get<Service>(qualifier: any SkeinQualifier? = nil) throws -> Service {
         try get(Service.self, qualifier: qualifier)
     }
 
@@ -74,7 +74,7 @@ public extension SkeinResolver {
     /// - Parameter qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution error or an error thrown by the binding's provider.
-    func nonisolatedGet<Service: Sendable>(qualifier: (any SkeinQualifier)? = nil) throws -> Service {
+    func nonisolatedGet<Service: Sendable>(qualifier: any SkeinQualifier? = nil) throws -> Service {
         try nonisolatedGet(Service.self, qualifier: qualifier)
     }
 
@@ -92,7 +92,7 @@ public extension SkeinResolver {
     /// - Parameter qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution error or an error thrown by the binding's provider.
-    func actorGet<Service: Sendable>(qualifier: (any SkeinQualifier)? = nil) async throws -> Service {
+    func actorGet<Service: Sendable>(qualifier: any SkeinQualifier? = nil) async throws -> Service {
         try await actorGet(Service.self, qualifier: qualifier)
     }
 }

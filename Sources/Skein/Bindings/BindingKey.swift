@@ -33,7 +33,7 @@ package struct BindingKey: Hashable, Sendable {
     ///   - argumentType: The assisted argument type, or `nil` when none is required.
     package init(
         _ type: (some Any).Type,
-        qualifier: (any SkeinQualifier)?,
+        qualifier: any SkeinQualifier?,
         argumentType: Any.Type? = nil
     ) {
         self.init(anyType: type, qualifier: qualifier, argumentType: argumentType)
@@ -47,7 +47,7 @@ package struct BindingKey: Hashable, Sendable {
     ///   - argumentType: The assisted argument type, or `nil` when none is required.
     package init(
         anyType: Any.Type,
-        qualifier: (any SkeinQualifier)? = nil,
+        qualifier: any SkeinQualifier? = nil,
         argumentType: Any.Type? = nil
     ) {
         serviceType = anyType

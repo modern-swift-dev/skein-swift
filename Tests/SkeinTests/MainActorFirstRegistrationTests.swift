@@ -70,8 +70,10 @@ final class MainActorFirstRegistrationTests: XCTestCase {
                 instance(PackD1()); instance(PackD2()); instance(PackD3()); instance(PackD4())
                 instance(PackD5()); instance(PackD6()); instance(PackD7()); instance(PackD8())
                 factory(PackResult.self, using: { (d1: PackD1, d2: PackD2, d3: PackD3, d4: PackD4, d5: PackD5, d6: PackD6, d7: PackD7, d8: PackD8) in
-                    PackResult(value: d1.value + d2.value + d3.value + d4.value
-                        + d5.value + d6.value + d7.value + d8.value)
+                    PackResult(
+                        value: d1.value + d2.value + d3.value + d4.value
+                            + d5.value + d6.value + d7.value + d8.value
+                    )
                 })
             }
         }

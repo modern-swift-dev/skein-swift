@@ -41,7 +41,7 @@
         func scope<Kind: SkeinScope>(_ kind: Kind.Type) throws -> SkeinScopeInstance<Kind> {
             switch entries[ObjectIdentifier(kind)] {
                 case let .available(scope as SkeinScopeInstance<Kind>):
-                    return scope
+                    scope
                 case .pending:
                     throw SkeinSwiftUIError.missingApplication
                 case let .failed(error):

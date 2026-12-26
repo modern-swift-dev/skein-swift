@@ -72,7 +72,7 @@
             id: some Hashable & Sendable,
             seeding service: Service,
             as serviceType: Service.Type,
-            qualifier: (any SkeinQualifier)? = nil
+            qualifier: any SkeinQualifier? = nil
         ) -> some View {
             modifier(SkeinScopeModifier<Kind>(id: AnyHashable(id), create: { application, owner throws(SkeinError) in
                 try application.createScope(

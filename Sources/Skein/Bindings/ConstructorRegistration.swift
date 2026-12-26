@@ -9,7 +9,7 @@
 ///   - constructor: The main-actor constructor whose parameter pack declares dependencies.
 /// - Returns: A singleton binding with structural dependency metadata.
 @MainActor public func single<Service, each Dependency>(
-    _ type: Service.Type, qualifier: (any SkeinQualifier)? = nil,
+    _ type: Service.Type, qualifier: any SkeinQualifier? = nil,
     onClose: (@MainActor (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (repeat each Dependency) throws -> Service
@@ -33,7 +33,7 @@
 ///   - constructor: The main-actor constructor whose parameter pack declares dependencies.
 /// - Returns: A factory binding with structural dependency metadata.
 @MainActor public func factory<Service, each Dependency>(
-    _ type: Service.Type, qualifier: (any SkeinQualifier)? = nil,
+    _ type: Service.Type, qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (repeat each Dependency) throws -> Service
 ) -> Binding {
@@ -58,7 +58,7 @@
 /// - Returns: An assisted factory binding with structural dependency metadata.
 @MainActor public func factory<Service, Arguments, each Dependency>(
     _ type: Service.Type, arguments: Arguments.Type,
-    qualifier: (any SkeinQualifier)? = nil, fileID: String = #fileID, line: UInt = #line,
+    qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (Arguments, repeat each Dependency) throws -> Service
 ) -> Binding {
     var edges: [BindingDependency] = []
@@ -81,7 +81,7 @@
 ///   - constructor: The sendable constructor whose parameter pack declares dependencies.
 /// - Returns: A singleton binding with structural dependency metadata.
 public func nonisolatedSingle<Service: Sendable, each Dependency: Sendable>(
-    _ type: Service.Type, qualifier: (any SkeinQualifier)? = nil,
+    _ type: Service.Type, qualifier: any SkeinQualifier? = nil,
     onClose: (@Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @Sendable (repeat each Dependency) throws -> Service
@@ -105,7 +105,7 @@ public func nonisolatedSingle<Service: Sendable, each Dependency: Sendable>(
 ///   - constructor: The sendable constructor whose parameter pack declares dependencies.
 /// - Returns: A factory binding with structural dependency metadata.
 public func nonisolatedFactory<Service: Sendable, each Dependency: Sendable>(
-    _ type: Service.Type, qualifier: (any SkeinQualifier)? = nil,
+    _ type: Service.Type, qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @Sendable (repeat each Dependency) throws -> Service
 ) -> Binding {
@@ -130,7 +130,7 @@ public func nonisolatedFactory<Service: Sendable, each Dependency: Sendable>(
 /// - Returns: An assisted factory binding with structural dependency metadata.
 public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, arguments: Arguments.Type,
-    qualifier: (any SkeinQualifier)? = nil, fileID: String = #fileID, line: UInt = #line,
+    qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @Sendable (Arguments, repeat each Dependency) throws -> Service
 ) -> Binding {
     var edges: [BindingDependency] = []
@@ -157,7 +157,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 /// - Returns: A singleton binding with structural dependency metadata.
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorSingle<Service: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@isolated(any) @Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @isolated(any) @Sendable (repeat each Dependency) async throws -> Service
@@ -192,7 +192,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 /// - Returns: A factory binding with structural dependency metadata.
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorFactory<Service: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil, fileID: String = #fileID, line: UInt = #line,
+    qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @isolated(any) @Sendable (repeat each Dependency) async throws -> Service
 ) -> Binding {
     var edges: [BindingDependency] = []
@@ -219,7 +219,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 /// - Returns: An assisted factory binding with structural dependency metadata.
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorFactory<Service: Sendable, Arguments: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, arguments: Arguments.Type, isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil, fileID: String = #fileID, line: UInt = #line,
+    qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @isolated(any) @Sendable (Arguments, repeat each Dependency) async throws -> Service
 ) -> Binding {
     var edges: [BindingDependency] = []
@@ -257,7 +257,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 /// - Returns: A scoped binding with structural dependency metadata.
 @MainActor public func scoped<Service, each Dependency>(
     _ type: Service.Type, scope: (some SkeinScope).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@MainActor (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (repeat each Dependency) throws -> Service
@@ -287,7 +287,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 /// - Returns: A scoped binding with structural dependency metadata.
 @MainActor public func scoped<Service, each Dependency>(
     _ scope: (some SkeinScope).Type, _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@MainActor (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (repeat each Dependency) throws -> Service
@@ -312,7 +312,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 /// - Returns: A scoped binding with structural dependency metadata.
 public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, scope: (some SkeinScope).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @Sendable (repeat each Dependency) throws -> Service
@@ -342,7 +342,7 @@ public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
 /// - Returns: A scoped binding with structural dependency metadata.
 public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
     _ scope: (some SkeinScope).Type, _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @Sendable (repeat each Dependency) throws -> Service
@@ -369,7 +369,7 @@ public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
 /// - Returns: A scoped binding with structural dependency metadata.
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorScoped<Service: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, scope: (some SkeinScope).Type, isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@isolated(any) @Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @isolated(any) @Sendable (repeat each Dependency) async throws -> Service
@@ -411,7 +411,7 @@ public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
 /// - Returns: A scoped binding with structural dependency metadata.
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorScoped<Service: Sendable, each Dependency: Sendable>(
     _ scope: (some SkeinScope).Type, _ type: Service.Type, isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@isolated(any) @Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @isolated(any) @Sendable (repeat each Dependency) async throws -> Service

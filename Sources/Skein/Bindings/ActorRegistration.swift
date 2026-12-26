@@ -38,7 +38,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorSingle<Service: Sendable>(
     _ type: Service.Type,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@isolated(any) @Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -72,7 +72,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorFactory<Service: Sendable>(
     _ type: Service.Type,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
     provider: @escaping @isolated(any) @Sendable (any Resolver) async throws -> Service
@@ -105,7 +105,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
     _ type: Service.Type,
     arguments: Arguments.Type,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
     provider: @escaping @isolated(any) @Sendable (any Resolver, Arguments) async throws -> Service
@@ -147,7 +147,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
     _ type: Service.Type,
     scope: (some SkeinScope).Type,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@isolated(any) @Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -184,7 +184,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
     _ scope: (some SkeinScope).Type,
     _ type: Service.Type,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@isolated(any) @Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -214,7 +214,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
 public func actorInstance<Value: Sendable>(
     _ value: Value,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line
 ) -> Binding {
@@ -242,7 +242,7 @@ public func actorInstance<Service: Sendable>(
     _ type: Service.Type,
     value: Service,
     isolatedTo: (some GlobalActor).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line
 ) -> Binding {

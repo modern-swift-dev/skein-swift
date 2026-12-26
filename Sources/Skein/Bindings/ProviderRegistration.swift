@@ -38,7 +38,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 /// - Returns: A singleton binding for the service.
 @MainActor public func single<Service>(
     _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@MainActor (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -65,7 +65,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 /// - Returns: A factory binding for the service.
 @MainActor public func factory<Service>(
     _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
     provider: @escaping @MainActor (any Resolver) throws -> Service
@@ -92,7 +92,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 @MainActor public func factory<Service, Arguments>(
     _ type: Service.Type,
     arguments: Arguments.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
     provider: @escaping @MainActor (any Resolver, Arguments) throws -> Service
@@ -125,7 +125,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 @MainActor public func scoped<Service>(
     _ type: Service.Type,
     scope: (some SkeinScope).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@MainActor (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -155,7 +155,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 @MainActor public func scoped<Service>(
     _ scope: (some SkeinScope).Type,
     _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@MainActor (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -174,7 +174,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 /// - Returns: A singleton binding for the value.
 @MainActor public func instance<Value>(
     _ value: Value,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line
 ) -> Binding {
@@ -193,7 +193,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 @MainActor public func instance<Service>(
     _ type: Service.Type,
     value: Service,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line
 ) -> Binding {
@@ -221,7 +221,7 @@ private func nonisolatedDisposer<Service: Sendable>(
 /// - Returns: A singleton binding for the service.
 public func nonisolatedSingle<Service: Sendable>(
     _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -248,7 +248,7 @@ public func nonisolatedSingle<Service: Sendable>(
 /// - Returns: A factory binding for the service.
 public func nonisolatedFactory<Service: Sendable>(
     _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
     provider: @escaping @Sendable (any Resolver) throws -> Service
@@ -275,7 +275,7 @@ public func nonisolatedFactory<Service: Sendable>(
 public func nonisolatedFactory<Service: Sendable, Arguments: Sendable>(
     _ type: Service.Type,
     arguments: Arguments.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
     provider: @escaping @Sendable (any Resolver, Arguments) throws -> Service
@@ -308,7 +308,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable>(
 public func nonisolatedScoped<Service: Sendable>(
     _ type: Service.Type,
     scope: (some SkeinScope).Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -338,7 +338,7 @@ public func nonisolatedScoped<Service: Sendable>(
 public func nonisolatedScoped<Service: Sendable>(
     _ scope: (some SkeinScope).Type,
     _ type: Service.Type,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     onClose: (@Sendable (Service) async -> Void)? = nil,
     fileID: String = #fileID,
     line: UInt = #line,
@@ -357,7 +357,7 @@ public func nonisolatedScoped<Service: Sendable>(
 /// - Returns: A singleton binding for the value.
 public func nonisolatedInstance<Value: Sendable>(
     _ value: Value,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line
 ) -> Binding {
@@ -376,7 +376,7 @@ public func nonisolatedInstance<Value: Sendable>(
 public func nonisolatedInstance<Service: Sendable>(
     _ type: Service.Type,
     value: Service,
-    qualifier: (any SkeinQualifier)? = nil,
+    qualifier: any SkeinQualifier? = nil,
     fileID: String = #fileID,
     line: UInt = #line
 ) -> Binding {

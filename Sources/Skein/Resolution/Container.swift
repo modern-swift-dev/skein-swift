@@ -154,7 +154,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution error or an error from the binding's provider.
     @MainActor package func get<Service>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try resolveMainActor(type, qualifier: qualifier, arguments: nil)
     }
@@ -170,7 +170,7 @@ package final class Container: Resolver, @unchecked Sendable {
     @MainActor package func assistedGet<Service>(
         _ type: Service.Type,
         arguments: some Any,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try resolveMainActor(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
     }
@@ -184,7 +184,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution error or an error from the binding's provider.
     package func nonisolatedGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try resolveNonisolated(type, qualifier: qualifier, arguments: nil)
     }
@@ -200,7 +200,7 @@ package final class Container: Resolver, @unchecked Sendable {
     package func nonisolatedAssistedGet<Service: Sendable>(
         _ type: Service.Type,
         arguments: some Sendable,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws -> Service {
         try resolveNonisolated(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
     }
@@ -214,7 +214,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution error or an error from the binding's provider.
     package func actorGet<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) async throws -> Service {
         try await resolveActor(type, qualifier: qualifier, arguments: nil)
     }
@@ -230,7 +230,7 @@ package final class Container: Resolver, @unchecked Sendable {
     package func actorAssistedGet<Service: Sendable>(
         _ type: Service.Type,
         arguments: some Sendable,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) async throws -> Service {
         try await resolveActor(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
     }
@@ -245,7 +245,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution, isolation, or type-mismatch error, or an error from the provider.
     @MainActor package func resolveMainActor<Service>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?,
+        qualifier: any SkeinQualifier?,
         arguments: AssistedArguments?
     ) throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
@@ -287,7 +287,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution, isolation, or type-mismatch error, or an error from the provider.
     package func resolveNonisolated<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?,
+        qualifier: any SkeinQualifier?,
         arguments: AssistedArguments?
     ) throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
@@ -326,7 +326,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution or type-mismatch error, an error from the provider, or `CancellationError`.
     package func resolveActor<Service: Sendable>(
         _ type: Service.Type,
-        qualifier: (any SkeinQualifier)?,
+        qualifier: any SkeinQualifier?,
         arguments: AssistedArguments?
     ) async throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
@@ -352,7 +352,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution, isolation, scope-lifecycle, or type-mismatch error, or an error from the provider.
     @MainActor package func resolveMainActorInScope<Kind: SkeinScope, Service>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: (any SkeinQualifier)?, arguments: AssistedArguments?
+        qualifier: any SkeinQualifier?, arguments: AssistedArguments?
     ) throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
@@ -393,7 +393,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution, isolation, scope-lifecycle, or type-mismatch error, or an error from the provider.
     package func resolveNonisolatedInScope<Kind: SkeinScope, Service: Sendable>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: (any SkeinQualifier)?, arguments: AssistedArguments?
+        qualifier: any SkeinQualifier?, arguments: AssistedArguments?
     ) throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
@@ -436,7 +436,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Throws: A resolution, scope-lifecycle, or type-mismatch error, an error from the provider, or `CancellationError`.
     package func resolveActorInScope<Kind: SkeinScope, Service: Sendable>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: (any SkeinQualifier)?, arguments: AssistedArguments?
+        qualifier: any SkeinQualifier?, arguments: AssistedArguments?
     ) async throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
@@ -625,7 +625,7 @@ package final class Container: Resolver, @unchecked Sendable {
         id: some Hashable & Sendable,
         seeding service: Service,
         as serviceType: Service.Type,
-        qualifier: (any SkeinQualifier)?
+        qualifier: any SkeinQualifier?
     ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
         lock.lock()
         defer { lock.unlock() }
