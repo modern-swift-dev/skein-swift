@@ -119,6 +119,24 @@
             Self(request: .assisted(arguments: arguments, qualifier: qualifier))
         }
 
+        /// Configures this property to resolve an assisted binding from the surrounding Skein application, with sendable arguments.
+        ///
+        /// Nonisolated bindings accept only arguments passed this way.
+        ///
+        /// Resolution is deferred until SwiftUI updates the property. Inspect ``projectedValue``
+        /// to observe either the resolved model or a resolution failure.
+        ///
+        /// - Parameters:
+        ///   - arguments: The assisted arguments passed to the registered provider.
+        ///   - qualifier: An optional qualifier selecting a specific binding.
+        /// - Returns: A property-wrapper value configured for deferred resolution.
+        public static func resolving(
+            arguments: some Sendable,
+            qualifier: any SkeinQualifier? = nil
+        ) -> Self {
+            Self(request: .assisted(arguments: arguments, qualifier: qualifier))
+        }
+
         /// Configures this property to resolve an ordinary binding from the nearest view-owned scope of a kind.
         ///
         /// The scope is supplied by a surrounding `skeinScope(_:id:)` modifier. Scoped bindings of
@@ -146,6 +164,25 @@
         public static func resolving(
             in kind: (some SkeinScope).Type,
             arguments: some Any,
+            qualifier: any SkeinQualifier? = nil
+        ) -> Self {
+            Self(request: .inScope(kind, arguments: arguments, qualifier: qualifier))
+        }
+
+        /// Configures this property to resolve an assisted binding from the nearest view-owned scope of a kind, with sendable arguments.
+        ///
+        /// Nonisolated bindings accept only arguments passed this way.
+        ///
+        /// See ``resolving(in:qualifier:)`` for how the scope is found.
+        ///
+        /// - Parameters:
+        ///   - kind: The scope kind to resolve from.
+        ///   - arguments: The assisted arguments passed to the registered provider.
+        ///   - qualifier: An optional qualifier selecting a specific binding.
+        /// - Returns: A property-wrapper value configured for deferred resolution.
+        public static func resolving(
+            in kind: (some SkeinScope).Type,
+            arguments: some Sendable,
             qualifier: any SkeinQualifier? = nil
         ) -> Self {
             Self(request: .inScope(kind, arguments: arguments, qualifier: qualifier))

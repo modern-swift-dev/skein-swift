@@ -1,5 +1,5 @@
 /// An independently owned Skein dependency container.
-public final class SkeinApplication: Resolver, Sendable {
+public final class SkeinApplication: SendableServiceResolver, Sendable {
     /// The container that owns this application's registrations and cached values.
     package let container: Container
 
@@ -57,6 +57,20 @@ public final class SkeinApplication: Resolver, Sendable {
         try container.get(type, qualifier: qualifier)
     }
 
+    /// Resolves a service on the main actor, refusing one that was not registered as `Sendable`.
+    ///
+    /// - Parameters:
+    ///   - type: The service type to resolve.
+    ///   - qualifier: The qualifier selecting the binding, or `nil`.
+    /// - Returns: The resolved service.
+    /// - Throws: A resolution error when the binding cannot produce the requested service.
+    @MainActor package func getSendable<Service: Sendable>(
+        _ type: Service.Type,
+        qualifier: any SkeinQualifier?
+    ) throws -> Service {
+        try container.getSendable(type, qualifier: qualifier)
+    }
+
     /// Resolves an assisted main-actor service owned by this application.
     ///
     /// - Parameters:
@@ -70,7 +84,27 @@ public final class SkeinApplication: Resolver, Sendable {
         arguments: some Any,
         qualifier: any SkeinQualifier? = nil
     ) throws -> Service {
-        try container.assistedGet(type, arguments: arguments, qualifier: qualifier)
+        try container.assistedGet(type, arguments: AssistedArguments(arguments), qualifier: qualifier)
+    }
+
+    /// Resolves an assisted main-actor service owned by this application, with sendable arguments.
+    ///
+    /// Arguments that are not `Sendable` reach main-actor providers only. With a nonisolated binding
+    /// this overload is needed; the other throws
+    /// ``SkeinError/bindingIsolationMismatch(type:qualifier:required:actual:)``.
+    ///
+    /// - Parameters:
+    ///   - type: The service type to resolve.
+    ///   - arguments: The assisted arguments passed to the provider.
+    ///   - qualifier: The qualifier selecting the binding, or `nil`.
+    /// - Returns: The resolved service.
+    /// - Throws: A resolution error when the binding cannot produce the requested service.
+    @MainActor public func get<Service>(
+        _ type: Service.Type = Service.self,
+        arguments: some Sendable,
+        qualifier: any SkeinQualifier? = nil
+    ) throws -> Service {
+        try container.assistedGet(type, arguments: AssistedArguments(arguments), qualifier: qualifier)
     }
 
     /// Resolves a sendable nonisolated service owned by this application.

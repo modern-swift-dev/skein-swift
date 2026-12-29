@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Behaviour changes
+
+- A MainActor service declared under a type that is not `Sendable` can no longer be requested as `Sendable`. `any P` and `any P & Sendable` are the same type at run time, so `actorGet((any P & Sendable).self)` used to return a service registered as `any P`, which could then be used off the main actor. It now fails with `SkeinError.bindingIsolationMismatch`, as do `get(_:)` and `get(qualifier:)`. Startup validation reports custom-actor constructors with such a dependency. Code that starts to fail should register the service as `(any P & Sendable).self`. A generic helper that registers protocol types or generic types needs a `Sendable` constraint on its service type; one that registers concrete types is unaffected.
+- `get(_:arguments:)` no longer passes arguments that are not `Sendable` to a nonisolated factory registered with the `Sendable` form of the same protocol type. It fails with `SkeinError.bindingIsolationMismatch`.
+
+### Additions
+
+- The MainActor registration functions have overloads for `Sendable` services, and the MainActor resolution functions have overloads for `Sendable` services or arguments. Swift selects them automatically; existing calls compile unchanged.
+
 ### Fixes
 
 - `close()` always closes an application or scope. An owner created in a `Task {}` that an earlier owner's disposer or provider started could reuse the freed owner's memory address and be mistaken for it: `close()` then returned at once without disposing of anything, and resolving a scoped service failed with a false `circularDependency`. View-owned scopes were affected too.

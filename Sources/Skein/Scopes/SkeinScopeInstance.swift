@@ -4,7 +4,7 @@ import Foundation
 ///
 /// A scope may be shared across concurrency domains. Call ``close()`` to dispose completed
 /// instances; resolution attempts after closing fail with a scope-lifecycle error.
-public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage, @unchecked Sendable {
+public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver, ScopeStorage, @unchecked Sendable {
     private enum State { case active, closing, closed }
     private let container: Container
     /// Identifies this scope in task-local state and creation claims.
@@ -71,6 +71,22 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         )
     }
 
+    /// Resolves a service in this scope on the main actor, refusing one that was not registered as `Sendable`.
+    ///
+    /// - Parameters:
+    ///   - type: The service type to resolve.
+    ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
+    /// - Returns: The resolved service.
+    /// - Throws: A resolution error, a scope-lifecycle error, or an error from the provider.
+    @MainActor package func getSendable<Service: Sendable>(
+        _ type: Service.Type,
+        qualifier: any SkeinQualifier?
+    ) throws -> Service {
+        try container.resolveMainActorInScope(
+            self, type: type, qualifier: qualifier, arguments: nil, requiresSendable: true
+        )
+    }
+
     /// Resolves an assisted service in this scope on the main actor.
     ///
     /// - Parameters:
@@ -82,6 +98,28 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     @MainActor public func get<Service>(
         _ type: Service.Type = Service.self,
         arguments: some Any,
+        qualifier: any SkeinQualifier? = nil
+    ) throws -> Service {
+        try container.resolveMainActorInScope(
+            self, type: type, qualifier: qualifier, arguments: AssistedArguments(arguments)
+        )
+    }
+
+    /// Resolves an assisted service in this scope on the main actor, with sendable arguments.
+    ///
+    /// Arguments that are not `Sendable` reach main-actor providers only. With a nonisolated binding
+    /// this overload is needed; the other throws
+    /// ``SkeinError/bindingIsolationMismatch(type:qualifier:required:actual:)``.
+    ///
+    /// - Parameters:
+    ///   - type: The service type to resolve.
+    ///   - arguments: The arguments passed to the assisted provider.
+    ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
+    /// - Returns: The resolved service.
+    /// - Throws: A resolution error, a scope-lifecycle error, or an error from the provider.
+    @MainActor public func get<Service>(
+        _ type: Service.Type = Service.self,
+        arguments: some Sendable,
         qualifier: any SkeinQualifier? = nil
     ) throws -> Service {
         try container.resolveMainActorInScope(

@@ -25,6 +25,11 @@ package struct BindingKey: Hashable, Sendable {
         assistedArgumentType.map { String(reflecting: $0) }
     }
 
+    /// Whether a `Sendable` request for this service proves that the registered type is Sendable too.
+    package var isServiceSendabilitySettled: Bool {
+        TypeSendability.isSettledByIdentity(of: serviceType)
+    }
+
     /// Creates a binding key from a statically known service type.
     ///
     /// - Parameters:

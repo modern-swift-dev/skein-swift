@@ -33,6 +33,26 @@ let cache: SharedCache = try application.nonisolatedGet()
 
 A MainActor binding may depend on MainActor or nonisolated bindings. A nonisolated binding may depend only on nonisolated bindings.
 
+### Protocol types and Sendable
+
+`Sendable` does not exist at run time, so `any Counter` and `any Counter & Sendable` name the same binding. Skein records whether the service type was `Sendable` when a MainActor binding was declared, and refuses to hand a service declared without it to a caller that requires it:
+
+```swift
+protocol Counter: AnyObject { }
+final class PlainCounter: Counter { }
+
+let counters = module {
+    single((any Counter).self, provider: { _ in PlainCounter() })
+}
+
+// Throws SkeinError.bindingIsolationMismatch:
+// let counter = try await application.actorGet((any Counter & Sendable).self)
+```
+
+Declare the binding as `(any Counter & Sendable).self` when callers need a `Sendable` service. The same check applies to assisted arguments passed to a nonisolated binding. Concrete types need no attention, except that a generic helper which registers protocol types or generic types on behalf of its caller must constrain its service type to `Sendable`.
+
+Three MainActor uses trust the caller, because Swift does not tell Skein what they require: `get(_:qualifier:)` with both arguments, `get` with assisted arguments, and the parameters of a constructor passed to `using:`. Name the type there as it was registered. Skein cannot tell a class from its composition with `Sendable` either: do not request `(Base & Sendable).self` when `Base` was registered and is not `Sendable`.
+
 ## Custom global actors
 
 App-defined global actors use asynchronous registration and resolution. The declared actor must match the provider's compiler-retained dynamic isolation, and all values crossing the boundary are `Sendable`.

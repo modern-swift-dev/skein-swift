@@ -10,6 +10,9 @@ public enum SkeinError: Error, Equatable, Sendable {
     /// No binding matches the requested type and qualifier.
     case missingBinding(type: String, qualifier: String?)
     /// A binding cannot be resolved from the requested isolation domain.
+    ///
+    /// Also thrown when a caller requires a `Sendable` service that a MainActor binding declared
+    /// without `Sendable`, or passes arguments that are not `Sendable` to a nonisolated binding.
     case bindingIsolationMismatch(type: String, qualifier: String?, required: String, actual: String)
     /// A dynamically registered actor does not match the actor required by the binding.
     case actorIsolationMismatch(type: String, qualifier: String?, expected: String, actual: String?)

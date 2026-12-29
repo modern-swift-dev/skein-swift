@@ -1,4 +1,4 @@
-private func mainActorDisposer<Service>(
+func mainActorDisposer<Service>(
     _ callback: (@MainActor (Service) async -> Void)?
 ) -> BindingDisposer? {
     callback.map { callback in
@@ -390,6 +390,6 @@ public func nonisolatedInstance<Service: Sendable>(
     )
 }
 
-private func argumentMismatch(_ type: (some Any).Type, _ value: Any) -> SkeinError {
+func argumentMismatch(_ type: (some Any).Type, _ value: Any) -> SkeinError {
     .resolvedTypeMismatch(expected: String(reflecting: type), actual: String(reflecting: Swift.type(of: value)))
 }

@@ -428,7 +428,7 @@ public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
     )
 }
 
-private extension Binding {
+extension Binding {
     func withDependencies(_ dependencies: [BindingDependency]) -> Binding {
         Binding(
             key: key,
@@ -439,7 +439,8 @@ private extension Binding {
             source: source,
             dependencies: dependencies,
             rootPolicy: rootPolicy,
-            rootSource: rootSource
+            rootSource: rootSource,
+            isServiceSendable: isServiceSendable
         )
     }
 
@@ -470,7 +471,8 @@ private extension Binding {
             source: source,
             dependencies: dependencies,
             rootPolicy: rootPolicy,
-            rootSource: rootSource
+            rootSource: rootSource,
+            isServiceSendable: isServiceSendable
         )
     }
 }

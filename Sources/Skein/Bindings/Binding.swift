@@ -13,6 +13,7 @@ public struct Binding {
         let dependencies: [BindingDependency]?
         let rootPolicy: RootPolicy?
         let rootSource: SkeinSourceLocation?
+        let isServiceSendable: Bool
 
         init(
             key: BindingKey,
@@ -23,7 +24,8 @@ public struct Binding {
             source: SkeinSourceLocation,
             dependencies: [BindingDependency]?,
             rootPolicy: RootPolicy?,
-            rootSource: SkeinSourceLocation?
+            rootSource: SkeinSourceLocation?,
+            isServiceSendable: Bool
         ) {
             self.key = key
             self.lifetime = lifetime
@@ -34,6 +36,7 @@ public struct Binding {
             self.dependencies = dependencies
             self.rootPolicy = rootPolicy
             self.rootSource = rootSource
+            self.isServiceSendable = isServiceSendable
         }
     }
 
@@ -84,6 +87,13 @@ public struct Binding {
         storage.rootSource
     }
 
+    /// Whether a caller that requires a `Sendable` service may receive this one.
+    ///
+    /// Always `true` for nonisolated and custom-actor bindings, whose registrations require `Sendable`.
+    package var isServiceSendable: Bool {
+        storage.isServiceSendable
+    }
+
     /// Creates a dependency binding.
     ///
     /// - Parameters:
@@ -96,6 +106,7 @@ public struct Binding {
     ///   - dependencies: The known dependency edges, or `nil` for an opaque provider.
     ///   - rootPolicy: The validation policy when the binding is a root.
     ///   - rootSource: The source location at which the binding was declared a root.
+    ///   - isServiceSendable: Whether the registration required the service type to be `Sendable`.
     package init(
         key: BindingKey,
         lifetime: BindingLifetime,
@@ -105,7 +116,8 @@ public struct Binding {
         source: SkeinSourceLocation = .init(fileID: "<unknown>", line: 0),
         dependencies: [BindingDependency]? = nil,
         rootPolicy: RootPolicy? = nil,
-        rootSource: SkeinSourceLocation? = nil
+        rootSource: SkeinSourceLocation? = nil,
+        isServiceSendable: Bool = false
     ) {
         storage = Storage(
             key: key,
@@ -116,7 +128,8 @@ public struct Binding {
             source: source,
             dependencies: dependencies,
             rootPolicy: rootPolicy,
-            rootSource: rootSource
+            rootSource: rootSource,
+            isServiceSendable: isServiceSendable || isolation != .mainActor || key.isServiceSendabilitySettled
         )
     }
 
@@ -146,7 +159,8 @@ public struct Binding {
             source: source,
             dependencies: dependencies,
             rootPolicy: policy,
-            rootSource: .init(fileID: fileID, line: line)
+            rootSource: .init(fileID: fileID, line: line),
+            isServiceSendable: isServiceSendable
         )
     }
 }

@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The container synchronizes mutable state for access from concurrent tasks. Once closed,
 /// it rejects new resolution and scope-creation operations.
-package final class Container: Resolver, @unchecked Sendable {
+package final class Container: SendableServiceResolver, @unchecked Sendable {
     private enum State { case active, closing, closed }
 
     /// A resolved service and the disposer associated with its binding.
@@ -161,20 +161,34 @@ package final class Container: Resolver, @unchecked Sendable {
         try resolveMainActor(type, qualifier: qualifier, arguments: nil)
     }
 
+    /// Resolves a service from a root binding on the main actor, refusing one that was not registered as `Sendable`.
+    ///
+    /// - Parameters:
+    ///   - type: The service type to resolve.
+    ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
+    /// - Returns: The resolved service.
+    /// - Throws: A resolution error or an error from the binding's provider.
+    @MainActor package func getSendable<Service: Sendable>(
+        _ type: Service.Type,
+        qualifier: any SkeinQualifier?
+    ) throws -> Service {
+        try resolveMainActor(type, qualifier: qualifier, arguments: nil, requiresSendable: true)
+    }
+
     /// Resolves an assisted service from a root binding on the main actor.
     ///
     /// - Parameters:
     ///   - type: The service type to resolve.
-    ///   - arguments: The arguments passed to the assisted provider.
+    ///   - arguments: The arguments passed to the assisted provider, erased with their static type.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
     /// - Returns: The resolved service.
     /// - Throws: A resolution error or an error from the binding's provider.
     @MainActor package func assistedGet<Service>(
         _ type: Service.Type,
-        arguments: some Any,
+        arguments: AssistedArguments,
         qualifier: any SkeinQualifier?
     ) throws -> Service {
-        try resolveMainActor(type, qualifier: qualifier, arguments: AssistedArguments(arguments))
+        try resolveMainActor(type, qualifier: qualifier, arguments: arguments)
     }
 
     /// Resolves a sendable service from a nonisolated root binding.
@@ -243,16 +257,21 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - type: The service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
     ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
+    ///   - requiresSendable: Whether the caller requires the service to be `Sendable`.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, isolation, or type-mismatch error, or an error from the provider.
     @MainActor package func resolveMainActor<Service>(
         _ type: Service.Type,
         qualifier: any SkeinQualifier?,
-        arguments: AssistedArguments?
+        arguments: AssistedArguments?,
+        requiresSendable: Bool = false
     ) throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
             let (entry, binding) = try rootBinding(for: key)
+            if requiresSendable {
+                try requireSendableService(binding)
+            }
             let value: Any
             switch binding.provider {
                 case let .mainActor(provider):
@@ -265,10 +284,11 @@ package final class Container: Resolver, @unchecked Sendable {
                     }
                     value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self, arguments) }
                 case let .nonisolatedAssisted(provider):
-                    guard let arguments = arguments?.value else {
+                    guard let arguments else {
                         throw missing(key)
                     }
-                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self, arguments) }
+                    try requireSendableArguments(arguments, for: key)
+                    value = try resolveSynchronousRoot(key: key, entry: entry, binding: binding) { try provider(self, arguments.value) }
                 case .customActor,
                      .customActorAssisted:
                     throw isolationError(key, required: "MainActor or nonisolated", actual: binding.isolation)
@@ -334,6 +354,7 @@ package final class Container: Resolver, @unchecked Sendable {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
             let (entry, binding) = try rootBinding(for: key)
+            try requireSendableService(binding)
             let value = try await resolveAnyActor(key: key, entry: entry, binding: binding, arguments: arguments?.value)
             return try cast(value, to: type)
         } catch let error as CancellationError where Task.isCancelled {
@@ -350,16 +371,21 @@ package final class Container: Resolver, @unchecked Sendable {
     ///   - type: The service type to resolve.
     ///   - qualifier: The qualifier selecting a binding, or `nil` for an unqualified binding.
     ///   - arguments: Assisted arguments, erased with the static type that selects the binding, or `nil` for a non-assisted binding.
+    ///   - requiresSendable: Whether the caller requires the service to be `Sendable`.
     /// - Returns: The resolved service.
     /// - Throws: A resolution, isolation, scope-lifecycle, or type-mismatch error, or an error from the provider.
     @MainActor package func resolveMainActorInScope<Kind: SkeinScope, Service>(
         _ scope: SkeinScopeInstance<Kind>, type: Service.Type,
-        qualifier: any SkeinQualifier?, arguments: AssistedArguments?
+        qualifier: any SkeinQualifier?, arguments: AssistedArguments?,
+        requiresSendable: Bool = false
     ) throws -> Service {
         let key = BindingKey(type, qualifier: qualifier, argumentType: arguments?.type)
         do {
             try scope.ensureActive()
             let binding = try scopedBinding(for: key, scopeType: ObjectIdentifier(Kind.self))
+            if requiresSendable {
+                try requireSendableService(binding)
+            }
             if binding.lifetime.isRoot {
                 let value: Service = try resolveMainActor(type, qualifier: qualifier, arguments: arguments)
                 try scope.ensureActive()
@@ -444,6 +470,7 @@ package final class Container: Resolver, @unchecked Sendable {
         do {
             try scope.ensureActive()
             let binding = try scopedBinding(for: key, scopeType: ObjectIdentifier(Kind.self))
+            try requireSendableService(binding)
             if binding.lifetime.isRoot {
                 let value: Service = try await resolveActor(type, qualifier: qualifier, arguments: arguments)
                 try scope.ensureActive()
@@ -976,7 +1003,7 @@ package final class Container: Resolver, @unchecked Sendable {
                case let .scoped(toType, toName) = binding.lifetime, fromType != toType {
                 throw GraphValidationError.crossScopeDependency(path: path.map(\.description), from: fromName, to: toName)
             }
-            if !Self.canDepend(parent.isolation, on: binding.isolation) {
+            if !Self.canDepend(parent.isolation, on: binding) {
                 throw GraphValidationError.isolationMismatch(
                     path: path.map(\.description),
                     parent: parent.isolation.description,
@@ -1051,11 +1078,38 @@ package final class Container: Resolver, @unchecked Sendable {
         )
     }
 
-    private static func canDepend(_ parent: BindingIsolation, on dependency: BindingIsolation) -> Bool {
+    /// Refuses to hand a service that may not be Sendable to a caller that requires a Sendable one.
+    ///
+    /// The two forms of a protocol type, with and without `Sendable`, select the same binding.
+    private func requireSendableService(_ binding: Binding) throws(SkeinError) {
+        guard binding.isServiceSendable else {
+            throw .bindingIsolationMismatch(
+                type: binding.key.typeName,
+                qualifier: binding.key.qualifier?.description,
+                required: "a service registered as Sendable",
+                actual: "\(binding.isolation.diagnosticName), registered without Sendable"
+            )
+        }
+    }
+
+    /// Refuses to hand arguments that may not be Sendable to a nonisolated provider.
+    private func requireSendableArguments(_ arguments: AssistedArguments, for key: BindingKey) throws(SkeinError) {
+        guard arguments.isSendable else {
+            throw .bindingIsolationMismatch(
+                type: key.typeName,
+                qualifier: key.qualifier?.description,
+                required: "Sendable arguments",
+                actual: "arguments of type \(String(reflecting: arguments.type)), passed without Sendable"
+            )
+        }
+    }
+
+    private static func canDepend(_ parent: BindingIsolation, on dependency: Binding) -> Bool {
         switch parent {
-            case .mainActor: dependency == .mainActor || dependency == .nonisolated
-            case .nonisolated: dependency == .nonisolated
-            case .customActor: true
+            case .mainActor: dependency.isolation == .mainActor || dependency.isolation == .nonisolated
+            case .nonisolated: dependency.isolation == .nonisolated
+            // Its dependencies are requested as Sendable.
+            case .customActor: dependency.isServiceSendable
         }
     }
 

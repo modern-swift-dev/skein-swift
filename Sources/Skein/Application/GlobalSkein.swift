@@ -216,6 +216,23 @@ private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner:
     try installedApplication().get(type, qualifier: qualifier)
 }
 
+/// Resolves a sendable service on the main actor from the process-wide application.
+///
+/// Throws ``SkeinError/bindingIsolationMismatch(type:qualifier:required:actual:)`` when a
+/// main-actor binding registered the service under a type that is not `Sendable`.
+///
+/// - Parameters:
+///   - type: The service type to resolve.
+///   - qualifier: The qualifier selecting the binding, or `nil`.
+/// - Returns: The resolved service.
+/// - Throws: ``SkeinError/notStarted`` or a resolution error.
+@MainActor public func get<Service: Sendable>(
+    _ type: Service.Type = Service.self,
+    qualifier: any SkeinQualifier? = nil
+) throws -> Service {
+    try installedApplication().getSendable(type, qualifier: qualifier)
+}
+
 /// Resolves an assisted main-actor service from the process-wide application.
 ///
 /// - Parameters:
@@ -227,6 +244,26 @@ private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner:
 @MainActor public func get<Service>(
     _ type: Service.Type = Service.self,
     arguments: some Any,
+    qualifier: any SkeinQualifier? = nil
+) throws -> Service {
+    try installedApplication().get(type, arguments: arguments, qualifier: qualifier)
+}
+
+/// Resolves an assisted main-actor service from the process-wide application, with sendable arguments.
+///
+/// Arguments that are not `Sendable` reach main-actor providers only. With a nonisolated binding
+/// this overload is needed; the other throws
+/// ``SkeinError/bindingIsolationMismatch(type:qualifier:required:actual:)``.
+///
+/// - Parameters:
+///   - type: The service type to resolve.
+///   - arguments: The assisted arguments passed to the provider.
+///   - qualifier: The qualifier selecting the binding, or `nil`.
+/// - Returns: The resolved service.
+/// - Throws: ``SkeinError/notStarted`` or a resolution error.
+@MainActor public func get<Service>(
+    _ type: Service.Type = Service.self,
+    arguments: some Sendable,
     qualifier: any SkeinQualifier? = nil
 ) throws -> Service {
     try installedApplication().get(type, arguments: arguments, qualifier: qualifier)

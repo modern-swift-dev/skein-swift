@@ -37,6 +37,18 @@
             }, initialResult: nil)
         }
 
+        /// Resolves an assisted binding from the environment's application, with sendable arguments.
+        ///
+        /// - Parameters:
+        ///   - arguments: The assisted arguments passed to the provider.
+        ///   - qualifier: The qualifier selecting the binding, or `nil`.
+        /// - Returns: A request that resolves from the environment.
+        static func assisted(arguments: some Sendable, qualifier: any SkeinQualifier?) -> Self {
+            Self(configuration: configuration(scope: nil, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
+                try environment.requireApplication().get(Model.self, arguments: arguments, qualifier: qualifier)
+            }, initialResult: nil)
+        }
+
         /// Resolves an ordinary binding from the nearest view-owned scope of `kind`.
         ///
         /// - Parameters:
@@ -59,6 +71,23 @@
         static func inScope(
             _ kind: (some SkeinScope).Type,
             arguments: some Any,
+            qualifier: any SkeinQualifier?
+        ) -> Self {
+            Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
+                try environment.scopes.scope(kind).get(Model.self, arguments: arguments, qualifier: qualifier)
+            }, initialResult: nil)
+        }
+
+        /// Resolves an assisted binding from the nearest view-owned scope of `kind`, with sendable arguments.
+        ///
+        /// - Parameters:
+        ///   - kind: The scope kind to resolve from.
+        ///   - arguments: The assisted arguments passed to the provider.
+        ///   - qualifier: The qualifier selecting the binding, or `nil`.
+        /// - Returns: A request that resolves from the environment.
+        static func inScope(
+            _ kind: (some SkeinScope).Type,
+            arguments: some Sendable,
             qualifier: any SkeinQualifier?
         ) -> Self {
             Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
