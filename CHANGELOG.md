@@ -7,6 +7,7 @@
 - A MainActor service declared under a type that is not `Sendable` can no longer be requested as `Sendable`. `any P` and `any P & Sendable` are the same type at run time, so `actorGet((any P & Sendable).self)` used to return a service registered as `any P`, which could then be used off the main actor. It now fails with `SkeinError.bindingIsolationMismatch`, as do `get(_:)` and `get(qualifier:)`. Startup validation reports custom-actor constructors with such a dependency. Code that starts to fail should register the service as `(any P & Sendable).self`. A generic helper that registers protocol types or generic types needs a `Sendable` constraint on its service type; one that registers concrete types is unaffected.
 - `get(_:arguments:)` no longer passes arguments that are not `Sendable` to a nonisolated factory registered with the `Sendable` form of the same protocol type. It fails with `SkeinError.bindingIsolationMismatch`.
 - A binding that replaces a declared root through `overriding(_:)` is now a root with the same policy, unless it declares its own. Previously the root silently disappeared: validation passed on a broken graph, and an eager root was no longer created at startup. Applications with such overlays may start failing on real graph errors.
+- A failing eager root makes startup throw a `SkeinResolutionError` that names the root, with the provider's error in `underlying`, as other resolution failures do. Startup previously threw the provider's error itself, so code that catches a provider error from `startSkein(validation:_:)` or `SkeinApplication(validation:_:)` must read `underlying`. A cancelled startup still throws a bare `CancellationError`.
 
 ### Additions
 
@@ -32,6 +33,9 @@
 - A duplicate registration in a module passed to `overriding(_:)` is reported with its own type and source locations. The error previously blamed a valid override.
 - A scope kind passed as a superclass metatype means that superclass everywhere. Registration and scope creation previously used the metatype's value while resolution used its static type, so a seed could be accepted and then never found, or a valid one rejected.
 - Startup validation reports a dependency that breaks a lifetime or isolation rule as such, even when it is also part of a loop. It previously reported `circularDependency` or the real fault depending on which binding was the root.
+- Callers that share a failed custom-actor creation each get an error path that starts with their own request, instead of the first caller's.
+- A circular dependency between threads lists every binding in the loop. Factories between the singles were missing.
+- `SkeinError.actorIsolationMismatch` names the actual actor instead of printing a memory address, and says whether the provider or the disposer is wrong. Its `actual` value is no longer `nil` for a closure without an isolation.
 
 ## 1.2.0 (2026-12-24)
 

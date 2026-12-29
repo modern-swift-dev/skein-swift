@@ -24,7 +24,7 @@ final class StartupCleanupTests: XCTestCase {
             }
             XCTFail("Expected eager startup failure")
         } catch {
-            XCTAssertTrue(error is ProviderFailure)
+            XCTAssertTrue((error as? SkeinResolutionError)?.underlying is ProviderFailure, "\(error)")
         }
         let values = await disposals.values
         XCTAssertEqual(values, ["actor", "main"])

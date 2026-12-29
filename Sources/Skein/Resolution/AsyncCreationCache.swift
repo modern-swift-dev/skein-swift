@@ -21,6 +21,8 @@ package final class AsyncCreationCache: @unchecked Sendable {
         /// Delivers the creation's result to waiters, which can stop waiting when cancelled.
         let result: SharedCreationResult<UncheckedProviderValue>
         let binding: Binding
+        /// The creation's own entry in resolution paths.
+        let entry: ResolutionTraceEntry
     }
 
     private enum State {
@@ -130,7 +132,12 @@ package final class AsyncCreationCache: @unchecked Sendable {
         let outcome = try await inFlight.result.value()
         // A creation that finished, or was cancelled, after the owner began closing reports the closure.
         try lock.withLock { try ensureActive() }
-        return try outcome.get().value
+        do {
+            return try outcome.get().value
+        } catch let error as SkeinResolutionError {
+            // The creation's error starts with the creation; show how this caller reached it.
+            throw error.path.first == inFlight.entry.frame ? error.reached(through: trace) : error
+        }
     }
 
     /// Runs a factory provider in a task of its own, so that closing the owner can cancel and await it.
@@ -216,7 +223,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
         let token = UUID()
         let identity = AsyncCreationIdentity(context: context, token: token, key: key)
         let result = SharedCreationResult<UncheckedProviderValue>()
-        let entry = ResolutionTraceEntry(key: key, context: context, source: binding.source, creation: identity)
+        let entry = ResolutionTraceEntry(key: key, context: context, source: binding.source, creation: identity, isShared: true)
         let wait = WaitGraph.shared.begin(waitingForNew: .creation(identity))
         // Closing the owner waits for this creation.
         let link = WaitGraph.shared.link(.closing(context), to: .creation(identity))
@@ -240,7 +247,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
                 throw error
             }
         }
-        return (InFlight(identity: identity, task: task, result: result, binding: binding), wait)
+        return (InFlight(identity: identity, task: task, result: result, binding: binding, entry: entry), wait)
     }
 
     private func recordSuccess(

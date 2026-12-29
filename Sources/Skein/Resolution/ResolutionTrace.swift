@@ -56,6 +56,21 @@ package final class ResolutionTrace: @unchecked Sendable {
         enclosing.reversed().map(\.entry)
     }
 
+    /// The path to report in an error raised by the running code, outermost first.
+    ///
+    /// Inside a shared creation it starts with that creation. Callers waiting for the creation reached
+    /// it in different ways, so each of them prepends its own path.
+    package var errorPath: [SkeinResolutionFrame] {
+        var frames: [SkeinResolutionFrame] = []
+        for node in enclosing {
+            frames.append(node.entry.frame)
+            if node.entry.isShared {
+                break
+            }
+        }
+        return frames.reversed()
+    }
+
     /// The custom-actor creation whose provider encloses the running code, if any.
     package var creation: AsyncCreationIdentity? {
         enclosing.lazy.compactMap(\.entry.creation).first

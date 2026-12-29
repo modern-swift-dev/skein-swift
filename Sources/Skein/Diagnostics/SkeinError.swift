@@ -14,7 +14,10 @@ public enum SkeinError: Error, Equatable, Sendable {
     /// Also thrown when a caller requires a `Sendable` service that a MainActor binding declared
     /// without `Sendable`, or passes arguments that are not `Sendable` to a nonisolated binding.
     case bindingIsolationMismatch(type: String, qualifier: String?, required: String, actual: String)
-    /// A dynamically registered actor does not match the actor required by the binding.
+    /// The provider or disposer of a custom-actor binding is not isolated to the declared actor.
+    ///
+    /// `actual` names the actor the closure is isolated to, or says that it is nonisolated, and tells
+    /// whether the closure is the provider or the disposer.
     case actorIsolationMismatch(type: String, qualifier: String?, expected: String, actual: String?)
     /// An assisted binding was declared as an eager application root.
     case eagerAssistedRoot(type: String, qualifier: String?)

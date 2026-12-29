@@ -11,4 +11,19 @@ package struct ResolutionTraceEntry: @unchecked Sendable {
 
     /// The shared custom-actor creation running the binding's provider, or `nil` for any other resolution.
     package var creation: AsyncCreationIdentity?
+
+    /// Whether several callers can wait for this creation.
+    ///
+    /// The path of an error raised by a shared creation starts here, and each caller adds its own path to it.
+    package var isShared = false
+
+    /// The binding as shown in the path of a resolution error.
+    package var frame: SkeinResolutionFrame {
+        SkeinResolutionFrame(
+            type: key.typeName,
+            qualifier: key.qualifier?.description,
+            argumentType: key.argumentTypeName,
+            registration: source
+        )
+    }
 }

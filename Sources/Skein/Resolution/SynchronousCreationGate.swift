@@ -23,11 +23,18 @@ package final class SynchronousCreationGate: @unchecked Sendable {
         let key: BindingKey
     }
 
+    /// A blocked thread.
+    private struct BlockedThread {
+        /// The binding it waits for.
+        let slot: Slot
+        /// The bindings it is resolving, outermost first, ending with `slot`.
+        let path: [ResolutionTraceEntry]
+    }
+
     private let condition = NSCondition()
     /// The thread creating each claimed binding.
     private var owners: [Slot: ThreadIdentity] = [:]
-    /// The binding each blocked thread waits for.
-    private var waiting: [ThreadIdentity: Slot] = [:]
+    private var waiting: [ThreadIdentity: BlockedThread] = [:]
     /// The number of claims held in each application or scope.
     private var activeCreations: [OwnerIdentity: Int] = [:]
     private var idleWaiters: [OwnerIdentity: [CheckedContinuation<Void, Never>]] = [:]
@@ -81,10 +88,11 @@ package final class SynchronousCreationGate: @unchecked Sendable {
         condition.lock()
         defer { condition.unlock() }
         while let owner = owners[slot] {
-            if let cycle = waitCycle(from: slot, owner: owner, to: thread) {
-                throw SkeinError.circularDependency(path: (cycle + [slot]).map(\.key.description))
+            let blocked = BlockedThread(slot: slot, path: ResolutionContext.trace?.entries ?? [])
+            if let cycle = waitCycle(owner: owner, closedBy: thread, blocked) {
+                throw SkeinError.circularDependency(path: cycle.map(\.description))
             }
-            waiting[thread] = slot
+            waiting[thread] = blocked
             condition.wait()
             waiting[thread] = nil
         }
@@ -111,19 +119,37 @@ package final class SynchronousCreationGate: @unchecked Sendable {
 
     /// Follows the chain of threads waiting for each other's bindings, starting with `owner`.
     ///
-    /// - Returns: The bindings along the chain, starting with `slot`, when it leads back to `thread`;
-    ///   otherwise `nil`.
-    private func waitCycle(from slot: Slot, owner: ThreadIdentity, to thread: ThreadIdentity) -> [Slot]? {
-        var path = [slot]
+    /// - Parameters:
+    ///   - owner: The thread creating the binding that `thread` needs.
+    ///   - thread: The thread that is about to wait.
+    ///   - blocked: What `thread` is about to wait for.
+    /// - Returns: Every binding along the loop, starting and ending with the one that `thread` needs,
+    ///   when the chain leads back to `thread`; otherwise `nil`.
+    private func waitCycle(
+        owner: ThreadIdentity, closedBy thread: ThreadIdentity, _ blocked: BlockedThread
+    ) -> [BindingKey]? {
+        var path: [BindingKey] = []
+        var needed = blocked.slot
         var current = owner
-        while current != thread {
-            // Every earlier wait checked for a cycle, so the chain ends; the bound is a safeguard.
-            guard path.count <= owners.count, let next = waiting[current], let nextOwner = owners[next] else {
+        // Every earlier wait checked for a cycle, so the chain ends; the bound is a safeguard.
+        for _ in 0 ... owners.count {
+            guard let next = current == thread ? blocked : waiting[current] else {
                 return nil
             }
-            path.append(next)
+            // How the thread that creates `needed` got from there to the binding it waits for.
+            path += next.path
+                .drop { $0.key != needed.key || $0.context != needed.context }
+                .dropLast()
+                .map(\.key)
+            if current == thread {
+                return path + [blocked.slot.key]
+            }
+            needed = next.slot
+            guard let nextOwner = owners[needed] else {
+                return nil
+            }
             current = nextOwner
         }
-        return path
+        return nil
     }
 }

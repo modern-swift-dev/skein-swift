@@ -23,7 +23,8 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
     /// - Parameters:
     ///   - validation: The startup validation policy.
     ///   - configure: The main-actor builder that declares the application's modules.
-    /// - Throws: An error produced by configuration, structural validation, eager resolution, or cancellation.
+    /// - Throws: A configuration error, a ``GraphValidationError``, a ``SkeinResolutionError`` when an
+    ///   eager root cannot be created, or a bare `CancellationError` when startup is cancelled.
     @MainActor public init(
         validation: ValidationPolicy,
         @SkeinApplicationBuilder _ configure: @MainActor () -> [Module]

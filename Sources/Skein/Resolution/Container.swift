@@ -394,9 +394,10 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             try requireSendableService(binding)
             let value = try await resolveAnyActor(key: key, entry: entry, binding: binding, arguments: arguments?.value)
             return try cast(value, to: type)
-        } catch let error as CancellationError where Task.isCancelled {
-            throw error
         } catch {
+            if let cancellation = Self.cancellation(from: error) {
+                throw cancellation
+            }
             throw resolutionError(error, appending: key, source: rootSource(for: key))
         }
     }
@@ -538,9 +539,10 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
                     throw missing(key)
             }
             return try cast(value, to: type)
-        } catch let error as CancellationError where Task.isCancelled {
-            throw error
         } catch {
+            if let cancellation = Self.cancellation(from: error) {
+                throw cancellation
+            }
             throw resolutionError(error, appending: key, source: preferredBinding(for: key, scopeType: ObjectIdentifier(Kind.self))?.source)
         }
     }
@@ -835,7 +837,14 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         let report = try validateGraph()
         for root in declaredRoots where root.binding.rootPolicy == .eager {
             try Task.checkCancellation()
-            _ = try await resolveAnyActor(key: root.binding.key, entry: root.entry, binding: root.binding, arguments: nil)
+            do {
+                _ = try await resolveAnyActor(key: root.binding.key, entry: root.entry, binding: root.binding, arguments: nil)
+            } catch {
+                if let cancellation = Self.cancellation(from: error) {
+                    throw cancellation
+                }
+                throw resolutionError(error, appending: root.binding.key, source: root.binding.source)
+            }
         }
         return report
     }
@@ -1009,28 +1018,26 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         entries[key]?.root?.source
     }
 
+    /// The bare error for a caller that was cancelled, also when a nested resolution already wrapped it.
+    ///
+    /// - Returns: `nil` when the calling task is not cancelled or something else failed.
+    private static func cancellation(from error: any Error) -> CancellationError? {
+        guard Task.isCancelled else {
+            return nil
+        }
+        let underlying = (error as? SkeinResolutionError)?.underlying ?? error
+        return underlying as? CancellationError
+    }
+
     private func resolutionError(
         _ error: any Error, appending key: BindingKey, source: SkeinSourceLocation?
     ) -> SkeinResolutionError {
         if let existing = error as? SkeinResolutionError {
             return existing
         }
-        let frames = (ResolutionContext.trace?.entries ?? []).map {
-            SkeinResolutionFrame(
-                type: $0.key.typeName,
-                qualifier: $0.key.qualifier?.description,
-                argumentType: $0.key.argumentTypeName,
-                registration: $0.source
-            )
-        }
-        let leaf = SkeinResolutionFrame(
-            type: key.typeName,
-            qualifier: key.qualifier?.description,
-            argumentType: key.argumentTypeName,
-            registration: source
-        )
+        let leaf = ResolutionTraceEntry(key: key, context: owner, source: source).frame
         return SkeinResolutionError(
-            underlying: error, path: frames + [leaf],
+            underlying: error, path: (ResolutionContext.trace?.errorPath ?? []) + [leaf],
             registeredArgumentTypes: error as? SkeinError == missing(key) ? registeredArgumentTypes(for: key) : []
         )
     }
@@ -1189,24 +1196,33 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         }
     }
 
-    private static func validateDynamicIsolation(of binding: Binding) throws {
-        let providers: [(ObjectIdentifier, ObjectIdentifier?, String)] = switch binding.provider {
+    private static func validateDynamicIsolation(of binding: Binding) throws(SkeinError) {
+        switch binding.provider {
             case let .customActor(storage):
-                [(storage.expectedActorID, storage.actualActorID, storage.actorName)]
+                try validate(storage.actor, in: .provider, of: binding)
             case let .customActorAssisted(storage):
-                [(storage.expectedActorID, storage.actualActorID, storage.actorName)]
-            default: []
+                try validate(storage.actor, in: .provider, of: binding)
+            default: break
         }
-        var checks = providers
         if case let .customActor(storage)? = binding.disposer {
-            checks.append((storage.expectedActorID, storage.actualActorID, storage.actorName))
+            try validate(storage.actor, in: .disposer, of: binding)
         }
-        if let expected = checks.first(where: { $0.0 != $0.1 }) {
-            throw SkeinError.actorIsolationMismatch(
-                type: binding.key.typeName, qualifier: binding.key.qualifier?.description,
-                expected: expected.2, actual: expected.1.map { String(describing: $0) }
-            )
+    }
+
+    /// The closure of a binding whose isolation is checked, as named in errors.
+    private enum IsolatedClosure: String {
+        case provider
+        case disposer
+    }
+
+    private static func validate(_ actor: ActorIdentity, in closure: IsolatedClosure, of binding: Binding) throws(SkeinError) {
+        guard !actor.matches else {
+            return
         }
+        throw .actorIsolationMismatch(
+            type: binding.key.typeName, qualifier: binding.key.qualifier?.description,
+            expected: actor.expectedName, actual: "\(actor.actualName ?? "nonisolated"), in the \(closure.rawValue)"
+        )
     }
 }
 

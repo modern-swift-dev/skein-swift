@@ -9,11 +9,8 @@ private func customActorIdentity<Isolation: GlobalActor>(
     callback: (@isolated(any) @Sendable (Service) async -> Void)?
 ) -> BindingDisposer? {
     callback.map { callback in
-        let identity = customActorIdentity(isolatedTo)
-        return .customActor(.init(
-            expectedActorID: identity.id,
-            actualActorID: callback.isolation.map(ObjectIdentifier.init),
-            actorName: identity.name,
+        .customActor(.init(
+            actor: ActorIdentity(expected: isolatedTo, actual: callback.isolation),
             invoke: { value in
                 guard let service = value.value as? Service else {
                     return
@@ -49,9 +46,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
         key: BindingKey(type, qualifier: qualifier), lifetime: .single,
         isolation: .customActor(id: identity.id, name: identity.name),
         provider: .customActor(.init(
-            expectedActorID: identity.id,
-            actualActorID: provider.isolation.map(ObjectIdentifier.init),
-            actorName: identity.name,
+            actor: ActorIdentity(expected: isolatedTo, actual: provider.isolation),
             invoke: { .init(value: try await provider($0)) }
         )),
         disposer: customActorDisposer(isolatedTo: isolatedTo, callback: onClose),
@@ -82,9 +77,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
         key: BindingKey(type, qualifier: qualifier), lifetime: .factory,
         isolation: .customActor(id: identity.id, name: identity.name),
         provider: .customActor(.init(
-            expectedActorID: identity.id,
-            actualActorID: provider.isolation.map(ObjectIdentifier.init),
-            actorName: identity.name,
+            actor: ActorIdentity(expected: isolatedTo, actual: provider.isolation),
             invoke: { .init(value: try await provider($0)) }
         )), source: .init(fileID: fileID, line: line)
     )
@@ -115,9 +108,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
         key: BindingKey(type, qualifier: qualifier, argumentType: arguments), lifetime: .factory,
         isolation: .customActor(id: identity.id, name: identity.name),
         provider: .customActorAssisted(.init(
-            expectedActorID: identity.id,
-            actualActorID: provider.isolation.map(ObjectIdentifier.init),
-            actorName: identity.name,
+            actor: ActorIdentity(expected: isolatedTo, actual: provider.isolation),
             invoke: { resolver, value in
                 guard let arguments = value.value as? Arguments else {
                     throw SkeinError.resolvedTypeMismatch(
@@ -159,9 +150,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
         lifetime: .scoped(in: scope),
         isolation: .customActor(id: identity.id, name: identity.name),
         provider: .customActor(.init(
-            expectedActorID: identity.id,
-            actualActorID: provider.isolation.map(ObjectIdentifier.init),
-            actorName: identity.name,
+            actor: ActorIdentity(expected: isolatedTo, actual: provider.isolation),
             invoke: { .init(value: try await provider($0)) }
         )), disposer: customActorDisposer(isolatedTo: isolatedTo, callback: onClose),
         source: .init(fileID: fileID, line: line)
@@ -251,9 +240,7 @@ public func actorInstance<Service: Sendable>(
         key: BindingKey(type, qualifier: qualifier), lifetime: .single,
         isolation: .customActor(id: identity.id, name: identity.name),
         provider: .customActor(.init(
-            expectedActorID: identity.id,
-            actualActorID: identity.id,
-            actorName: identity.name,
+            actor: ActorIdentity(matching: isolatedTo),
             invoke: { _ in .init(value: value) }
         )),
         source: .init(fileID: fileID, line: line), dependencies: []

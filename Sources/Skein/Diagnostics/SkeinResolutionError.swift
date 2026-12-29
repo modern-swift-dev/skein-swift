@@ -29,4 +29,13 @@ public struct SkeinResolutionError: Error, @unchecked Sendable {
         self.path = path
         self.registeredArgumentTypes = registeredArgumentTypes
     }
+
+    /// Returns the error of a shared creation as seen by one of its callers.
+    ///
+    /// - Parameter trace: The caller's resolution path, or `nil` when it asked for the service directly.
+    package func reached(through trace: ResolutionTrace?) -> SkeinResolutionError {
+        SkeinResolutionError(
+            underlying: underlying, path: (trace?.errorPath ?? []) + path, registeredArgumentTypes: registeredArgumentTypes
+        )
+    }
 }

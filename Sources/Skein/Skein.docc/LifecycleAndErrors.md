@@ -68,6 +68,6 @@ Scope roots cannot be eager, because no scope exists at startup: `.root(.eager)`
 
 ## Errors and diagnostics
 
-Lifecycle failures are direct `SkeinError` values. Resolution failures are `SkeinResolutionError`, which contains the underlying error and source-aware path frames. Invalid compositions fail with typed configuration errors. Isolation mismatches identify the required and actual binding isolation.
+Lifecycle failures are direct `SkeinError` values. Resolution failures are `SkeinResolutionError`, which contains the underlying error and source-aware path frames. The path starts with the caller's own request: callers that share one custom-actor creation each get their own path when it fails. An eager root that cannot be created fails startup with a `SkeinResolutionError` too. Invalid compositions fail with typed configuration errors. Isolation mismatches identify the required and actual binding isolation.
 
 If eager startup fails or is cancelled, initialization awaits disposal of successfully cached services before throwing. Provider side effects outside managed singleton and scope resources are not rolled back. After successful startup, eager singles remain cached; eager factories run during startup and again on later resolution.

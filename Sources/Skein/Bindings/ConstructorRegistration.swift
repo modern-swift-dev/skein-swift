@@ -178,7 +178,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
     }
-    let actualActorID = constructor.isolation.map(ObjectIdentifier.init)
+    let actor = ActorIdentity(expected: isolatedTo, actual: constructor.isolation)
     let callable: @Sendable (repeat each Dependency) async throws -> Service = constructor
     return actorSingle(
         type,
@@ -189,7 +189,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
         line: line
     ) { resolver in
         try await callable(repeat resolver.actorGet((each Dependency).self))
-    }.withDependencies(edges).withActualActorID(actualActorID)
+    }.withDependencies(edges).withActor(actor)
 }
 
 /// Registers a custom-actor factory constructed from asynchronously resolved dependencies.
@@ -211,11 +211,11 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
     }
-    let actualActorID = constructor.isolation.map(ObjectIdentifier.init)
+    let actor = ActorIdentity(expected: isolatedTo, actual: constructor.isolation)
     let callable: @Sendable (repeat each Dependency) async throws -> Service = constructor
     return actorFactory(type, isolatedTo: isolatedTo, qualifier: qualifier, fileID: fileID, line: line) { resolver in
         try await callable(repeat resolver.actorGet((each Dependency).self))
-    }.withDependencies(edges).withActualActorID(actualActorID)
+    }.withDependencies(edges).withActor(actor)
 }
 
 /// Registers an assisted custom-actor factory constructed from resolved dependencies.
@@ -244,7 +244,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
     }
-    let actualActorID = constructor.isolation.map(ObjectIdentifier.init)
+    let actor = ActorIdentity(expected: isolatedTo, actual: constructor.isolation)
     let callable: @Sendable (Arguments, repeat each Dependency) async throws -> Service = constructor
     return actorFactory(
         type,
@@ -255,7 +255,7 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
         line: line
     ) { resolver, arguments in
         try await callable(arguments, repeat resolver.actorGet((each Dependency).self))
-    }.withDependencies(edges).withActualActorID(actualActorID)
+    }.withDependencies(edges).withActor(actor)
 }
 
 /// Registers a main-actor service cached once per scope instance, constructed from resolved dependencies.
@@ -396,7 +396,7 @@ public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
     }
-    let actualActorID = constructor.isolation.map(ObjectIdentifier.init)
+    let actor = ActorIdentity(expected: isolatedTo, actual: constructor.isolation)
     let callable: @Sendable (repeat each Dependency) async throws -> Service = constructor
     return actorScoped(
         type,
@@ -409,7 +409,7 @@ public func nonisolatedScoped<Service: Sendable, each Dependency: Sendable>(
         provider: { resolver in
             try await callable(repeat resolver.actorGet((each Dependency).self))
         }
-    ).withDependencies(edges).withActualActorID(actualActorID)
+    ).withDependencies(edges).withActor(actor)
 }
 
 /// Registers a custom-actor scoped service constructed from resolved dependencies, with the scope listed first.
@@ -462,22 +462,10 @@ extension Binding {
         )
     }
 
-    func withActualActorID(_ actualActorID: ObjectIdentifier?) -> Binding {
+    fileprivate func withActor(_ actor: ActorIdentity) -> Binding {
         let replacement: BindingProvider = switch provider {
-            case let .customActor(storage):
-                .customActor(.init(
-                    expectedActorID: storage.expectedActorID,
-                    actualActorID: actualActorID,
-                    actorName: storage.actorName,
-                    invoke: storage.invoke
-                ))
-            case let .customActorAssisted(storage):
-                .customActorAssisted(.init(
-                    expectedActorID: storage.expectedActorID,
-                    actualActorID: actualActorID,
-                    actorName: storage.actorName,
-                    invoke: storage.invoke
-                ))
+            case let .customActor(storage): .customActor(.init(actor: actor, invoke: storage.invoke))
+            case let .customActorAssisted(storage): .customActorAssisted(.init(actor: actor, invoke: storage.invoke))
             default: provider
         }
         return Binding(
