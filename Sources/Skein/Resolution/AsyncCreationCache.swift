@@ -30,6 +30,8 @@ package final class AsyncCreationCache: @unchecked Sendable {
 
     private let lock: NSRecursiveLock
     private var states: [BindingKey: State] = [:]
+    /// The factory providers in progress, whose services are not cached.
+    private var uncached: [AsyncCreationIdentity: Task<UncheckedProviderValue, Error>] = [:]
 
     /// Creates an empty cache guarded by its owner's lock.
     ///
@@ -118,6 +120,57 @@ package final class AsyncCreationCache: @unchecked Sendable {
         }
     }
 
+    /// Runs a factory provider in a task of its own, so that closing the owner can cancel and await it.
+    ///
+    /// The provider sees the caller's task-local values, and is cancelled when the caller is.
+    ///
+    /// - Parameters:
+    ///   - key: The key of the binding being resolved.
+    ///   - source: The binding's registration location.
+    ///   - context: The identity of the application that owns the cache.
+    ///   - container: The application, which tracks the dependency path.
+    ///   - ensureActive: Throws the owner's lifecycle error once it has begun closing. Called under the lock.
+    ///   - provider: Creates the service.
+    /// - Returns: The created service value.
+    /// - Throws: The error thrown by `ensureActive`, a circular-dependency error, an error from
+    ///   `provider`, or `CancellationError`.
+    package func resolveUncached(
+        key: BindingKey,
+        source: SkeinSourceLocation,
+        context: OwnerIdentity,
+        container: Container,
+        ensureActive: () throws -> Void,
+        provider: @escaping @Sendable () async throws -> Any
+    ) async throws -> Any {
+        try lock.withLock { try ensureActive() }
+        try Task.checkCancellation()
+        try container.checkForCycle(resolving: key, in: context)
+        let identity = AsyncCreationIdentity(context: context, token: UUID(), key: key)
+        let entry = ResolutionTraceEntry(key: key, context: context, source: source, creation: identity)
+        let trace = ResolutionContext.trace
+        let (task, wait) = try lock.withLock {
+            try ensureActive()
+            let wait = WaitGraph.shared.begin(waitingForNew: .creation(identity))
+            let link = WaitGraph.shared.link(.closing(context), to: .creation(identity))
+            let task = Task { [self] in
+                defer {
+                    WaitGraph.shared.finish(.creation(identity))
+                    WaitGraph.shared.end(link)
+                    lock.withLock { _ = uncached.removeValue(forKey: identity) }
+                }
+                return try await Container.withAsyncResolution(of: entry, parent: trace) {
+                    try await UncheckedProviderValue(value: provider())
+                }
+            }
+            uncached[identity] = task
+            return (task, wait)
+        }
+        defer { WaitGraph.shared.end(wait) }
+        let result = await withTaskCancellationHandler { await task.result } onCancel: { task.cancel() }
+        try lock.withLock { try ensureActive() }
+        return try result.get().value
+    }
+
     /// The tasks of the creations still in progress.
     ///
     /// Call it once the owner has begun closing, under its lock, so that no creation starts afterwards.
@@ -125,7 +178,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
     /// - Returns: The creation tasks, which finish after recording their outcome.
     package func creationsInProgress() -> [Task<UncheckedProviderValue, Error>] {
         lock.withLock {
-            states.values.compactMap { state in
+            uncached.values + states.values.compactMap { state in
                 guard case let .inFlight(inFlight) = state else {
                     return nil
                 }

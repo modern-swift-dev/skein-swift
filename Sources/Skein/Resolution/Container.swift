@@ -89,6 +89,10 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     /// ``scopes``, but the container still awaits them when it closes.
     private var closingScopes: [ObjectIdentifier: RegisteredScope] = [:]
     private var nextScopeOrder: UInt64 = 0
+    /// The number of synchronous factory providers running, which closing waits for.
+    private var runningFactories = 0
+    /// The disposal task, while it waits for `runningFactories` to reach zero.
+    private var factoriesWaiter: CheckedContinuation<Void, Never>?
     private var state: State = .active
 
     /// Creates a container from a collection of binding modules.
@@ -564,8 +568,9 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     ) throws -> Any {
         guard case .single = binding.lifetime else {
             // A factory caches nothing, so concurrent resolutions need no coordination.
-            try lock.withLock { try ensureActive() }
-            return try withResolution(of: key, context: owner, source: binding.source, provider)
+            return try withResolution(of: key, context: owner, source: binding.source) {
+                try runFactory(provider)
+            }
         }
         if let cached = try cachedSingle(in: entry) {
             return cached.value
@@ -589,6 +594,55 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         }
     }
 
+    /// Runs a synchronous factory provider, which any number of threads may do at once.
+    ///
+    /// Closing waits for the provider before disposing of anything the service may use, so the service
+    /// is not returned once closing has begun.
+    ///
+    /// - Parameter provider: Creates the service.
+    /// - Returns: The created service value.
+    /// - Throws: ``SkeinError/applicationClosed``, or the error thrown by `provider`.
+    private func runFactory(_ provider: () throws -> Any) throws -> Any {
+        try lock.withLock {
+            try ensureActive()
+            runningFactories += 1
+        }
+        let result = Swift.Result(catching: provider)
+        let (isOpen, waiter) = lock.withLock { () -> (Bool, CheckedContinuation<Void, Never>?) in
+            runningFactories -= 1
+            guard case .active = state else {
+                guard runningFactories == 0 else {
+                    return (false, nil)
+                }
+                defer { factoriesWaiter = nil }
+                return (false, factoriesWaiter)
+            }
+            return (true, nil)
+        }
+        waiter?.resume()
+        let value = try result.get()
+        guard isOpen else {
+            throw SkeinError.applicationClosed
+        }
+        return value
+    }
+
+    /// Waits until no synchronous factory provider is running. The disposal task calls it once.
+    private func waitForFactories() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let isIdle = lock.withLock {
+                guard runningFactories > 0 else {
+                    return true
+                }
+                factoriesWaiter = continuation
+                return false
+            }
+            if isIdle {
+                continuation.resume()
+            }
+        }
+    }
+
     private func cachedSingle(in entry: BindingEntry) throws -> CachedInstance? {
         try lock.withLock {
             try ensureActive()
@@ -601,13 +655,14 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         provider: @escaping @Sendable () async throws -> Any
     ) async throws -> Any {
         guard case .single = binding.lifetime else {
-            try lock.withLock { try ensureActive() }
-            try Task.checkCancellation()
-            try checkForCycle(resolving: key, in: owner)
-            let entry = ResolutionTraceEntry(key: key, context: owner, source: binding.source)
-            let value = try await Self.withAsyncResolution(of: entry, parent: ResolutionContext.trace, provider)
-            try lock.withLock { try ensureActive() }
-            return value
+            return try await asyncSingletons.resolveUncached(
+                key: key,
+                source: binding.source,
+                context: owner,
+                container: self,
+                ensureActive: { try ensureActive() },
+                provider: provider
+            )
         }
         return try await asyncSingletons.resolve(
             key: key,
@@ -761,8 +816,9 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     /// Closing is idempotent. Callers wait for disposal to finish, whichever of them started it, except
     /// one that disposal itself waits for: a provider or disposer that closes its own application starts
     /// closing and returns at once.
-    /// Custom-actor creations still in progress are cancelled and awaited, and their results disposed.
-    /// Synchronous creations still in progress are awaited, and their results disposed.
+    /// Custom-actor creations still in progress, in every scope too, are cancelled and awaited.
+    /// Synchronous creations still in progress are awaited. Singles they created are disposed; factory
+    /// services are not returned to their callers.
     /// Cached references are released as each instance finishes disposal.
     package func close() async {
         await beginClosing()?.finish(waitingFor: .closing(owner))
@@ -801,12 +857,17 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         for task in creations {
             task.cancel()
         }
+        // Scopes close one at a time, but none of their creations has to run until its scope's turn.
+        for scope in openScopes {
+            scope.cancelCreations()
+        }
         for scope in openScopes {
             await scope.beginClosing()?.value
         }
         for task in creations {
             _ = try? await task.value
         }
+        await waitForFactories()
         // Synchronous creations that began before closing cache their services; dispose of those too.
         await synchronousCreations.waitUntilIdle(in: owner)
         var completed = lock.withLock {
@@ -1019,6 +1080,15 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
                     }
                 } ?? candidates.first(where: \.lifetime.isRoot) ?? candidates.first
         }
+    }
+
+    /// Verifies that the application still accepts resolution.
+    ///
+    /// - Throws: ``SkeinError/applicationClosed`` when closing has begun.
+    package func ensureOpen() throws(SkeinError) {
+        lock.lock()
+        defer { lock.unlock() }
+        try ensureActive()
     }
 
     private func ensureActive() throws(SkeinError) {

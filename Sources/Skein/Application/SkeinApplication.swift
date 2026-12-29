@@ -281,10 +281,12 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
     /// begins closing and the call returns before disposal has finished. The application finishes
     /// closing after that provider or disposer has returned.
     ///
-    /// Custom-actor creations still in progress are cancelled and awaited, and their results
-    /// disposed; a provider that ignores cancellation delays closing until it returns. Callers
-    /// waiting for such a creation fail with a ``SkeinResolutionError`` whose underlying error is
-    /// ``SkeinError/applicationClosed``.
+    /// Custom-actor creations still in progress, including those in the application's scopes, are
+    /// cancelled and awaited, and their results disposed; a provider that ignores cancellation delays
+    /// closing until it returns. Synchronous creations still in progress are awaited. Callers waiting
+    /// for a custom-actor creation, and callers of a factory of any isolation, fail with a
+    /// ``SkeinResolutionError`` whose underlying error is ``SkeinError/applicationClosed``.
+    /// Services created by factories have no disposer.
     /// Cached references are released as each instance finishes disposal.
     public func close() async {
         await container.close()

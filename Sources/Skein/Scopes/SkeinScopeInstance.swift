@@ -258,15 +258,24 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
         key: BindingKey, binding: Binding,
         provider: @escaping @Sendable () async throws -> Any
     ) async throws -> Any {
-        try await asyncInstances.resolve(
-            key: key,
-            binding: binding,
-            context: owner,
-            container: container,
-            ensureActive: { try ensureActiveLocked() },
-            completed: completedInstances,
-            provider: provider
-        )
+        do {
+            return try await asyncInstances.resolve(
+                key: key,
+                binding: binding,
+                context: owner,
+                container: container,
+                ensureActive: { try ensureActiveLocked() },
+                completed: completedInstances,
+                provider: provider
+            )
+        } catch where !Task.isCancelled {
+            // The application cancels the creations of all its scopes when it begins closing, which
+            // may be before this scope's turn to close.
+            if lock.withLock({ (try? ensureActiveLocked()) != nil }) {
+                try container.ensureOpen()
+            }
+            throw error
+        }
     }
 
     /// Closes the scope and disposes completed instances in reverse creation order.
@@ -278,7 +287,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
     ///
     /// Subsequent resolution attempts, including inherited root bindings, fail because the scope is closed.
     /// Custom-actor creations still in progress in this scope are cancelled and awaited, and their results
-    /// disposed; a provider that ignores cancellation delays closing until it returns.
+    /// disposed; a provider that ignores cancellation delays closing until it returns. Factories requested
+    /// through the scope belong to the application, so only closing the application waits for them.
     /// Cached references are released as each instance finishes disposal.
     ///
     /// Until it is closed, the scope is owned by the application that created it: the application
@@ -318,6 +328,13 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
         // scope's lock: Skein never takes the application's lock while holding a scope's lock.
         container.beginClosingScope(self, identity: identity)
         return task
+    }
+
+    /// Cancels the custom-actor creations in progress, without closing the scope yet.
+    package func cancelCreations() {
+        for task in asyncInstances.creationsInProgress() {
+            task.cancel()
+        }
     }
 
     /// Disposes of everything the scope owns. The disposal task calls it once.

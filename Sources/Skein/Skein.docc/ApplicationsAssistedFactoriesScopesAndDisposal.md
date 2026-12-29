@@ -94,6 +94,8 @@ An application owns every scope it creates until that scope is closed. It keeps 
 
 `single` and `scoped` accept MainActor asynchronous `onClose` callbacks. Their `nonisolated...` and `actor...` counterparts retain the selected isolation. `close()` is async, idempotent, and disposes successfully created values once in reverse creation order. The owning application or scope releases each cached reference after its disposal finishes, so disposed values need not remain in memory while later callbacks run. References retained by callers or other services still determine when a value is deallocated.
 
+Factories have no `onClose`: Skein does not keep the services they create, so their callers release them. A factory provider running when the application closes delays disposal until it returns (a custom-actor one is cancelled first), and its caller gets `SkeinError.applicationClosed`. Factories belong to the application, also when a scope resolves them, so closing a scope does not wait for them: if you pass a scoped service to an assisted factory, close the scope after the factory has returned.
+
 ```swift
 final class Connection {
     func disconnect() async { }

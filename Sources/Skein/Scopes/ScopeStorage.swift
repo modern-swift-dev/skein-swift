@@ -11,6 +11,9 @@ package protocol ScopeStorage: AnyObject, Sendable {
     /// - Returns: The disposal task, or `nil` once disposal has finished.
     func beginClosing() -> Task<Void, Never>?
 
+    /// Cancels the custom-actor creations in progress, without closing the scope yet.
+    func cancelCreations()
+
     /// Disposes of everything the scope owns. The disposal task calls it once.
     ///
     /// - Parameter creations: The custom-actor creations that were in progress when closing began.
