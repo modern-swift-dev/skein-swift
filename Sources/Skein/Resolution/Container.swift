@@ -5,7 +5,12 @@ import Foundation
 /// The container synchronizes mutable state for access from concurrent tasks. Once closed,
 /// it rejects new resolution and scope-creation operations.
 package final class Container: SendableServiceResolver, @unchecked Sendable {
-    private enum State { case active, closing, closed }
+    private enum State {
+        case active
+        /// Closing has begun, and the task disposes of everything the application owns.
+        case closing(Task<Void, Never>)
+        case closed
+    }
 
     /// A resolved service and the disposer associated with its binding.
     ///
@@ -33,6 +38,8 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     private struct RegisteredScope {
         let scope: any ScopeStorage
         let order: UInt64
+        /// Records that closing the application waits for the scope.
+        let link: WaitGraph.Wait
     }
 
     /// The bindings registered under one key, indexed so a resolution needs a single lookup.
@@ -77,14 +84,12 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     private let completedInstances = CompletedInstances()
     /// Claims that let one thread at a time create each synchronous single or scoped service.
     package let synchronousCreations = SynchronousCreationGate()
-    private var asyncWaitEdges: [AsyncCreationIdentity: Set<AsyncCreationIdentity>] = [:]
     private var scopes: [ScopeIdentity: RegisteredScope] = [:]
     /// Scopes that have begun closing. They no longer occupy their `(kind, ID)` slot in
     /// ``scopes``, but the container still awaits them when it closes.
     private var closingScopes: [ObjectIdentifier: RegisteredScope] = [:]
     private var nextScopeOrder: UInt64 = 0
     private var state: State = .active
-    private var closeWaiters: [() -> Void] = []
 
     /// Creates a container from a collection of binding modules.
     ///
@@ -632,7 +637,10 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             throw .duplicateScope(scope: identity.typeName, id: identity.idDescription)
         }
         let scope = SkeinScopeInstance<Kind>(container: self, identity: identity)
-        scopes[identity] = RegisteredScope(scope: scope, order: nextScopeOrder)
+        scopes[identity] = RegisteredScope(
+            scope: scope, order: nextScopeOrder,
+            link: WaitGraph.shared.link(.closing(owner), to: .closing(scope.owner))
+        )
         nextScopeOrder += 1
         return scope
     }
@@ -673,7 +681,10 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             seededValue: service,
             seededDisposer: binding.disposer
         )
-        scopes[identity] = RegisteredScope(scope: scope, order: nextScopeOrder)
+        scopes[identity] = RegisteredScope(
+            scope: scope, order: nextScopeOrder,
+            link: WaitGraph.shared.link(.closing(owner), to: .closing(scope.owner))
+        )
         nextScopeOrder += 1
         return scope
     }
@@ -702,7 +713,9 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     /// - Parameter scope: The scope that has finished closing.
     package func finishClosingScope(_ scope: any ScopeStorage) {
         lock.withLock {
-            _ = closingScopes.removeValue(forKey: ObjectIdentifier(scope))
+            if let registered = closingScopes.removeValue(forKey: ObjectIdentifier(scope)) {
+                WaitGraph.shared.end(registered.link)
+            }
         }
     }
 
@@ -744,75 +757,71 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
 
     /// Closes all scopes and disposes completed singleton instances.
     ///
-    /// Closing is idempotent. Concurrent callers wait for the first close operation to finish.
+    /// Closing is idempotent. Callers wait for disposal to finish, whichever of them started it, except
+    /// one that disposal itself waits for: a provider or disposer that closes its own application starts
+    /// closing and returns at once.
     /// Custom-actor creations still in progress are cancelled and awaited, and their results disposed.
     /// Synchronous creations still in progress are awaited, and their results disposed.
     /// Cached references are released as each instance finishes disposal.
     package func close() async {
-        if DisposalContext.isDisposing(owner) {
-            return
-        }
-        guard var work = lock.withLock({ () -> (scopes: [any ScopeStorage], inFlight: [Task<UncheckedProviderValue, Error>])? in
-            guard case .active = state else {
-                return nil
-            }
-            state = .closing
-            // Scopes that are already closing are awaited too, so their disposers finish first.
-            let activeScopes = (Array(scopes.values) + closingScopes.values)
-                .sorted { $0.order > $1.order }
-                .map(\.scope)
-            return (activeScopes, asyncSingletons.creationsInProgress())
-        }) else {
-            await waitUntilClosed(); return
-        }
-
-        // A creation still running would only be disposed, so ask it to stop. A provider that
-        // ignores cancellation still finishes, and its result is disposed below.
-        for task in work.inFlight {
-            task.cancel()
-        }
-        await DisposalContext.disposing(owner) {
-            for scope in work.scopes {
-                await scope.close()
-            }
-            work.scopes.removeAll()
-            // Creations already run concurrently. Drop each task handle after
-            // joining so completed tasks do not retain values during disposal.
-            while let task = work.inFlight.popLast() {
-                _ = try? await task.value
-            }
-            // Synchronous creations that began before closing cache their services; dispose of those too.
-            await synchronousCreations.waitUntilIdle(in: owner)
-            var completed = lock.withLock {
-                for entry in entries.values {
-                    entry.single = nil
-                }
-                asyncSingletons.removeAll()
-                return completedInstances.removeAll()
-            }
-            while let instance = completed.popLast() {
-                await dispose(instance.value, using: instance.disposer)
-            }
-        }
-
-        let waiters = lock.withLock {
-            asyncWaitEdges.removeAll()
-            scopes.removeAll(); closingScopes.removeAll(); state = .closed
-            defer { closeWaiters.removeAll() }
-            return closeWaiters
-        }
-        waiters.forEach { $0() }
+        await beginClosing()?.finish(waitingFor: .closing(owner))
     }
 
-    private func waitUntilClosed() async {
-        await withCheckedContinuation { continuation in
-            lock.withLock {
-                if case .closed = state {
-                    continuation.resume()
-                } else {
-                    closeWaiters.append { continuation.resume() }
-                }
+    /// Stops accepting resolutions and starts disposal, unless closing has already begun.
+    ///
+    /// - Returns: The disposal task, or `nil` once disposal has finished.
+    private func beginClosing() -> Task<Void, Never>? {
+        lock.withLock {
+            switch state {
+                case .active:
+                    // Scopes that are already closing are awaited too, so their disposers finish first.
+                    let openScopes = (Array(scopes.values) + closingScopes.values)
+                        .sorted { $0.order > $1.order }
+                        .map(\.scope)
+                    let creations = asyncSingletons.creationsInProgress()
+                    let task = Task { [self] in
+                        await WaitContext.perform(.closing(owner)) { await disposeAll(openScopes, creations) }
+                    }
+                    state = .closing(task)
+                    return task
+                case let .closing(task):
+                    return task
+                case .closed:
+                    return nil
             }
+        }
+    }
+
+    private func disposeAll(
+        _ openScopes: [any ScopeStorage], _ creations: [Task<UncheckedProviderValue, Error>]
+    ) async {
+        // A creation still running would only be disposed, so ask it to stop. A provider that
+        // ignores cancellation still finishes, and its result is disposed below.
+        for task in creations {
+            task.cancel()
+        }
+        for scope in openScopes {
+            await scope.beginClosing()?.value
+        }
+        for task in creations {
+            _ = try? await task.value
+        }
+        // Synchronous creations that began before closing cache their services; dispose of those too.
+        await synchronousCreations.waitUntilIdle(in: owner)
+        var completed = lock.withLock {
+            for entry in entries.values {
+                entry.single = nil
+            }
+            asyncSingletons.removeAll()
+            return completedInstances.removeAll()
+        }
+        while let instance = completed.popLast() {
+            await dispose(instance.value, using: instance.disposer)
+        }
+        lock.withLock {
+            scopes.removeAll()
+            closingScopes.removeAll()
+            state = .closed
         }
     }
 
@@ -866,61 +875,6 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         if let cycle = ResolutionContext.trace?.cycle(resolving: key, in: context) {
             throw .circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
         }
-    }
-
-    /// Records a wait on an in-flight asynchronous creation.
-    ///
-    /// - Parameter target: The creation whose result the current creation will await.
-    /// - Returns: The recorded wait edge, or `nil` when no asynchronous creation is active.
-    /// - Throws: A circular-dependency error when adding the wait would create a cycle.
-    package func beginAsyncWait(on target: AsyncCreationIdentity) throws -> AsyncWaitEdge? {
-        guard let source = ResolutionContext.trace?.creation else {
-            return nil
-        }
-        return try lock.withLock {
-            var visited: Set<AsyncCreationIdentity> = []
-            if let path = asyncWaitPath(from: target, to: source, visited: &visited) {
-                throw SkeinError.circularDependency(
-                    path: ([source] + path).map(\.key.description)
-                )
-            }
-            asyncWaitEdges[source, default: []].insert(target)
-            return AsyncWaitEdge(source: source, target: target)
-        }
-    }
-
-    /// Removes a previously recorded asynchronous wait.
-    ///
-    /// - Parameter edge: The wait edge to remove, or `nil` when no edge was recorded.
-    package func endAsyncWait(_ edge: AsyncWaitEdge?) {
-        guard let edge else {
-            return
-        }
-        lock.withLock {
-            asyncWaitEdges[edge.source]?.remove(edge.target)
-            if asyncWaitEdges[edge.source]?.isEmpty == true {
-                asyncWaitEdges.removeValue(forKey: edge.source)
-            }
-        }
-    }
-
-    private func asyncWaitPath(
-        from current: AsyncCreationIdentity,
-        to goal: AsyncCreationIdentity,
-        visited: inout Set<AsyncCreationIdentity>
-    ) -> [AsyncCreationIdentity]? {
-        if current == goal {
-            return [current]
-        }
-        guard visited.insert(current).inserted else {
-            return nil
-        }
-        for next in asyncWaitEdges[current] ?? [] {
-            if let suffix = asyncWaitPath(from: next, to: goal, visited: &visited) {
-                return [current] + suffix
-            }
-        }
-        return nil
     }
 
     /// Casts a resolved value to the requested service type.

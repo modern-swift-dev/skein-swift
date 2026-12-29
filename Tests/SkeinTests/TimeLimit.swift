@@ -13,7 +13,7 @@ enum TimeLimit {
     /// - Returns: The value `operation` returned.
     /// - Throws: ``Exceeded`` after `seconds`, or the error `operation` threw.
     static func run<Value: Sendable>(
-        seconds: Double = 10,
+        seconds: Double = 2,
         _ operation: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
         let outcome = LockedValue<Result<Value, Error>>()

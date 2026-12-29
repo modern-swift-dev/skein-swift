@@ -13,6 +13,7 @@
 
 ### Fixes
 
+- A provider or disposer that closes or stops its own scope, application or validated startup no longer hangs forever, along with every later `close()`. The call begins closing and returns; disposal finishes once that provider or disposer has returned. `startSkeinIfNeeded(validation:_:)` called from an eager root's provider returns `false` instead of waiting for its own startup.
 - A `Task {}` started by a provider no longer fails with a false `circularDependency` when it later resolves the provider's own service, or something that depends on it. It can also retry a resolution that failed. The resolution path it inherits now ends when the provider returns, so its errors no longer list providers that have finished. While a custom-actor provider is still running, a task it started is still assumed to be awaited.
 - `close()` always closes an application or scope. An owner created in a `Task {}` that an earlier owner's disposer or provider started could reuse the freed owner's memory address and be mistaken for it: `close()` then returned at once without disposing of anything, and resolving a scoped service failed with a false `circularDependency`. View-owned scopes were affected too.
 - A `Task {}` started by a disposer that closes the disposer's own application or scope now waits for that disposal to finish, like any other caller. It previously returned at once.

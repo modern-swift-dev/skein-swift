@@ -6,6 +6,17 @@ package enum GlobalSkein {
     package struct Startup: Sendable {
         let token: UUID
         let task: Task<SkeinApplication, Error>
+
+        /// Waits for the startup, unless the startup itself waits for the running code.
+        ///
+        /// - Throws: The error that made the startup fail.
+        fileprivate func finish() async throws {
+            guard let wait = try? WaitGraph.shared.begin(waitingFor: .startup(token)) else {
+                return
+            }
+            defer { WaitGraph.shared.end(wait) }
+            _ = try await task.value
+        }
     }
 
     /// The current process-wide application lifecycle state.
@@ -108,11 +119,11 @@ public var currentSkeinValidationReport: GraphValidationReport? {
     validation: ValidationPolicy,
     @SkeinApplicationBuilder _ configure: @MainActor () -> [Module]
 ) async throws {
-    let owner = try beginValidatedStartup(validation: validation, configure)
-    guard owner.isOwner else {
+    let (startup, isOwner) = try beginValidatedStartup(validation: validation, configure)
+    guard isOwner, let startup else {
         throw SkeinError.alreadyStarted
     }
-    _ = try await owner.task.value
+    try await startup.finish()
 }
 
 /// Concurrent callers share the same startup task. Only the caller that
@@ -123,21 +134,23 @@ public var currentSkeinValidationReport: GraphValidationReport? {
 ///   - configure: The builder that declares the application's modules.
 /// - Returns: `true` when this call created the shared startup task; otherwise `false`, including
 ///   when `configure` itself installed or began starting an application, which is then kept.
+///   Called from an eager root's provider, this returns `false` at once, while the startup that is
+///   running that provider is still in progress.
 /// - Throws: An error produced by application construction or validation.
 @discardableResult
 @MainActor public func startSkeinIfNeeded(
     validation: ValidationPolicy,
     @SkeinApplicationBuilder _ configure: @MainActor () -> [Module]
 ) async throws -> Bool {
-    let startup = try beginValidatedStartup(validation: validation, configure)
-    _ = try await startup.task.value
-    return startup.isOwner
+    let (startup, isOwner) = try beginValidatedStartup(validation: validation, configure)
+    try await startup?.finish()
+    return isOwner
 }
 
 @MainActor private func beginValidatedStartup(
     validation: ValidationPolicy,
     _ configure: @MainActor () -> [Module]
-) throws -> (task: Task<SkeinApplication, Error>, isOwner: Bool) {
+) throws -> (startup: GlobalSkein.Startup?, isOwner: Bool) {
     if let existing = existingStartup() {
         return existing
     }
@@ -152,52 +165,58 @@ public var currentSkeinValidationReport: GraphValidationReport? {
     }
     let token = UUID()
     let task = Task<SkeinApplication, Error> { @MainActor in
-        do {
-            let candidate = try await SkeinApplication(validation: validation) { modules }
+        try await WaitContext.perform(.startup(token)) {
             do {
-                try Task.checkCancellation()
-                let published = GlobalSkein.lock.withLock {
+                let candidate = try await SkeinApplication(validation: validation) { modules }
+                do {
+                    try Task.checkCancellation()
+                    let published = GlobalSkein.lock.withLock {
+                        guard case let .starting(startup) = GlobalSkein.state,
+                              startup.token == token else {
+                            return false
+                        }
+                        GlobalSkein.state = .started(candidate)
+                        return true
+                    }
+                    guard published else {
+                        throw CancellationError()
+                    }
+                } catch {
+                    // An unpublished candidate is never reachable again; dispose of
+                    // services created by its eager roots before reporting cancellation.
+                    await candidate.close()
+                    throw error
+                }
+                return candidate
+            } catch {
+                GlobalSkein.lock.withLock {
                     guard case let .starting(startup) = GlobalSkein.state,
                           startup.token == token else {
-                        return false
+                        return
                     }
-                    GlobalSkein.state = .started(candidate)
-                    return true
+                    GlobalSkein.state = .idle
                 }
-                guard published else {
-                    throw CancellationError()
-                }
-            } catch {
-                // An unpublished candidate is never reachable again; dispose of
-                // services created by its eager roots before reporting cancellation.
-                await candidate.close()
                 throw error
             }
-            return candidate
-        } catch {
-            GlobalSkein.lock.withLock {
-                guard case let .starting(startup) = GlobalSkein.state,
-                      startup.token == token else {
-                    return
-                }
-                GlobalSkein.state = .idle
-            }
-            throw error
         }
     }
+    let startup = GlobalSkein.Startup(token: token, task: task)
     GlobalSkein.lock.withLock {
         // MainActor serialization means no other builder can race this write;
         // the lock also protects readers on nonisolated resolution surfaces.
-        GlobalSkein.state = .starting(.init(token: token, task: task))
+        GlobalSkein.state = .starting(startup)
     }
-    return (task, true)
+    return (startup, true)
 }
 
 /// The startup that a validated startup must join instead of starting its own, if any.
-private func existingStartup() -> (task: Task<SkeinApplication, Error>, isOwner: Bool)? {
+///
+/// - Returns: `nil` when nothing is installed or starting. Otherwise the running startup, or no
+///   startup when an application is already installed.
+private func existingStartup() -> (startup: GlobalSkein.Startup?, isOwner: Bool)? {
     switch GlobalSkein.lock.withLock({ GlobalSkein.state }) {
-        case let .starting(startup): (startup.task, false)
-        case let .started(application): (Task { application }, false)
+        case let .starting(startup): (startup, false)
+        case .started: (nil, false)
         case .idle: nil
     }
 }
@@ -369,6 +388,10 @@ private func installedApplication() throws -> SkeinApplication {
 ///
 /// A validated startup still in progress is cancelled instead, and this function awaits the
 /// cancelled startup, including disposal of any services its eager roots already created.
+///
+/// When a provider or disposer of the stopped application, or of a startup in progress, awaits this
+/// function, it returns before disposal has finished, because disposal waits for that provider or
+/// disposer. The application is uninstalled, or the startup cancelled, by the time it returns.
 @MainActor public func stopSkeinAndClose() async {
     let stopped = GlobalSkein.lock.withLock { () -> (SkeinApplication?, GlobalSkein.Startup?) in
         defer { GlobalSkein.state = .idle }
@@ -381,7 +404,7 @@ private func installedApplication() throws -> SkeinApplication {
     if let startup = stopped.1 {
         startup.task.cancel()
         // A cancelled startup closes its unpublished candidate application before it finishes.
-        _ = await startup.task.result
+        try? await startup.finish()
     }
     await stopped.0?.close()
 }

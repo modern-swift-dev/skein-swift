@@ -5,16 +5,21 @@ import Foundation
 /// A scope may be shared across concurrency domains. Call ``close()`` to dispose completed
 /// instances; resolution attempts after closing fail with a scope-lifecycle error.
 public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver, ScopeStorage, @unchecked Sendable {
-    private enum State { case active, closing, closed }
+    private enum State {
+        case active
+        /// Closing has begun, and the task disposes of everything the scope owns.
+        case closing(Task<Void, Never>)
+        case closed
+    }
+
     private let container: Container
     /// Identifies this scope in task-local state and creation claims.
-    private let owner = OwnerIdentity()
+    package let owner = OwnerIdentity()
 
     /// The identity under which the container tracks this scope.
     package let identity: ScopeIdentity
     private let lock: NSRecursiveLock
     private var state: State = .active
-    private var closeWaiters: [() -> Void] = []
     private var instances: [BindingKey: Container.CachedInstance] = [:]
     /// Custom-actor scoped services, created once and shared by concurrent resolutions.
     private let asyncInstances: AsyncCreationCache
@@ -266,8 +271,12 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
 
     /// Closes the scope and disposes completed instances in reverse creation order.
     ///
-    /// Closing is idempotent. Concurrent callers wait for the first close operation to finish,
-    /// and subsequent resolution attempts, including inherited root bindings, fail because the scope is closed.
+    /// Closing is idempotent. Concurrent callers wait for the first close operation to finish.
+    /// A caller that closing itself waits for cannot do that: when a provider or disposer running in this
+    /// scope awaits `close()`, the scope begins closing and the call returns before disposal has finished.
+    /// The scope finishes closing after that provider or disposer has returned.
+    ///
+    /// Subsequent resolution attempts, including inherited root bindings, fail because the scope is closed.
     /// Custom-actor creations still in progress in this scope are cancelled and awaited, and their results
     /// disposed; a provider that ignores cancellation delays closing until it returns.
     /// Cached references are released as each instance finishes disposal.
@@ -280,62 +289,63 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
     /// same kind and ID can be created while this one is still disposing. Their lifetimes may overlap.
     /// Closing the application still waits for this scope's disposal to finish.
     public func close() async {
-        if DisposalContext.isDisposing(owner) {
-            return
-        }
-        guard var inFlight = lock.withLock({ () -> [Task<UncheckedProviderValue, Error>]? in
-            guard case .active = state else {
-                return nil
+        await beginClosing()?.finish(waitingFor: .closing(owner))
+    }
+
+    /// Stops accepting resolutions and starts disposal, unless closing has already begun.
+    ///
+    /// - Returns: The disposal task, or `nil` once disposal has finished.
+    package func beginClosing() -> Task<Void, Never>? {
+        let task: Task<Void, Never>? = lock.withLock {
+            switch state {
+                case .active:
+                    let creations = asyncInstances.creationsInProgress()
+                    // Erased so the task does not capture the generic scope kind.
+                    let scope: any ScopeStorage = self
+                    let task = Task {
+                        await WaitContext.perform(.closing(scope.owner)) { await scope.disposeAll(creations) }
+                    }
+                    state = .closing(task)
+                    return task
+                case let .closing(task):
+                    return task
+                case .closed:
+                    return nil
             }
-            state = .closing
-            return asyncInstances.creationsInProgress()
-        }) else {
-            await waitUntilClosed(); return
         }
         // Free the (kind, ID) slot now so a replacement scope can be created while this one is
         // still disposing; the application keeps awaiting this scope. Called after releasing this
         // scope's lock: Skein never takes the application's lock while holding a scope's lock.
         container.beginClosingScope(self, identity: identity)
-
-        // A creation still running would only be disposed, so ask it to stop. A provider that
-        // ignores cancellation still finishes, and its result is disposed below.
-        for task in inFlight {
-            task.cancel()
-        }
-        await DisposalContext.disposing(owner) {
-            while let task = inFlight.popLast() {
-                _ = try? await task.value
-            }
-            // Synchronous creations that began before closing cache their services; dispose of those too.
-            await container.synchronousCreations.waitUntilIdle(in: owner)
-            var completed = lock.withLock {
-                instances.removeAll()
-                asyncInstances.removeAll()
-                return completedInstances.removeAll()
-            }
-            while let instance = completed.popLast() {
-                await dispose(instance.value, using: instance.disposer)
-            }
-        }
-        container.finishClosingScope(self)
-        let waiters = lock.withLock {
-            state = .closed
-            defer { closeWaiters.removeAll() }
-            return closeWaiters
-        }
-        waiters.forEach { $0() }
+        return task
     }
 
-    private func waitUntilClosed() async {
-        await withCheckedContinuation { continuation in
-            lock.withLock {
-                if case .closed = state {
-                    continuation.resume()
-                } else {
-                    closeWaiters.append { continuation.resume() }
-                }
-            }
+    /// Disposes of everything the scope owns. The disposal task calls it once.
+    ///
+    /// - Parameter creations: The custom-actor creations that were in progress when closing began.
+    package func disposeAll(_ creations: [Task<UncheckedProviderValue, Error>]) async {
+        // This task may run before `beginClosing` has freed the slot, and would then finish first.
+        container.beginClosingScope(self, identity: identity)
+        // A creation still running would only be disposed, so ask it to stop. A provider that
+        // ignores cancellation still finishes, and its result is disposed below.
+        for task in creations {
+            task.cancel()
         }
+        for task in creations {
+            _ = try? await task.value
+        }
+        // Synchronous creations that began before closing cache their services; dispose of those too.
+        await container.synchronousCreations.waitUntilIdle(in: owner)
+        var completed = lock.withLock {
+            instances.removeAll()
+            asyncInstances.removeAll()
+            return completedInstances.removeAll()
+        }
+        while let instance = completed.popLast() {
+            await dispose(instance.value, using: instance.disposer)
+        }
+        lock.withLock { state = .closed }
+        container.finishClosingScope(self)
     }
 
     /// Verifies that this scope still accepts resolution, including inherited root bindings.

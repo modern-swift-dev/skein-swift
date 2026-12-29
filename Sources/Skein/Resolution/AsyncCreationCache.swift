@@ -56,7 +56,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
     ///   - key: The key of the binding being resolved.
     ///   - binding: The binding that supplies the service.
     ///   - context: The identity of the application or scope that owns the cache.
-    ///   - container: The application, which tracks the dependency path and waits between creations.
+    ///   - container: The application, which tracks the dependency path.
     ///   - ensureActive: Throws the owner's lifecycle error once it has begun closing. Called under the lock.
     ///   - completed: The owner's record of created services, which receives the new service.
     ///   - provider: Creates the service when it is not cached.
@@ -101,8 +101,13 @@ package final class AsyncCreationCache: @unchecked Sendable {
             case let .resolved(cached):
                 return cached.value
             case let .inFlight(inFlight):
-                let waitEdge = try container.beginAsyncWait(on: inFlight.identity)
-                defer { container.endAsyncWait(waitEdge) }
+                let wait: WaitGraph.Wait
+                do throws(WaitCycle) {
+                    wait = try WaitGraph.shared.begin(waitingFor: .creation(inFlight.identity))
+                } catch {
+                    throw SkeinError.circularDependency(path: error.path.map(\.description))
+                }
+                defer { WaitGraph.shared.end(wait) }
                 let outcome = try await inFlight.result.value()
                 // A creation that finished, or was cancelled, after the owner began closing
                 // reports the closure.
@@ -144,7 +149,13 @@ package final class AsyncCreationCache: @unchecked Sendable {
         let identity = AsyncCreationIdentity(context: context, token: token, key: key)
         let result = SharedCreationResult<UncheckedProviderValue>()
         let entry = ResolutionTraceEntry(key: key, context: context, source: binding.source, creation: identity)
+        // Closing the owner waits for this creation.
+        let link = WaitGraph.shared.link(.closing(context), to: .creation(identity))
         let task = Task.detached { [self] in
+            defer {
+                WaitGraph.shared.finish(.creation(identity))
+                WaitGraph.shared.end(link)
+            }
             do {
                 let value = try await Container.withAsyncResolution(of: entry, parent: trace) {
                     try await UncheckedProviderValue(value: provider())

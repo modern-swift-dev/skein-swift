@@ -29,6 +29,10 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
         @SkeinApplicationBuilder _ configure: @MainActor () -> [Module]
     ) async throws {
         let container = try Container(modules: configure())
+        // A startup that fails or is cancelled waits for disposal below. Recorded before any provider
+        // runs, so that one that stops this startup does not wait for it.
+        let wait = WaitGraph.shared.begin(waitingForNew: .closing(container.owner))
+        defer { WaitGraph.shared.end(wait) }
         do {
             try Task.checkCancellation()
             switch validation {
@@ -271,7 +275,12 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
 
     /// Closes the application and awaits disposal of its cached services.
     ///
-    /// Calling this method more than once has no additional effect.
+    /// Calling this method more than once has no additional effect: later callers wait for the same
+    /// disposal to finish. A caller that closing itself waits for cannot do that: when a provider or
+    /// disposer running in this application or one of its scopes awaits `close()`, the application
+    /// begins closing and the call returns before disposal has finished. The application finishes
+    /// closing after that provider or disposer has returned.
+    ///
     /// Custom-actor creations still in progress are cancelled and awaited, and their results
     /// disposed; a provider that ignores cancellation delays closing until it returns. Callers
     /// waiting for such a creation fail with a ``SkeinResolutionError`` whose underlying error is
