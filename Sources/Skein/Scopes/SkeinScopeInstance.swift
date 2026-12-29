@@ -7,6 +7,8 @@ import Foundation
 public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage, @unchecked Sendable {
     private enum State { case active, closing, closed }
     private let container: Container
+    /// Identifies this scope in task-local state and creation claims.
+    private let owner = OwnerIdentity()
 
     /// The identity under which the container tracks this scope.
     package let identity: ScopeIdentity
@@ -172,9 +174,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         if let cached = try cachedInstance(for: key) {
             return cached.value
         }
-        let context = ObjectIdentifier(self)
-        return try container.withResolution(of: key, context: context, source: binding.source) {
-            try container.synchronousCreations.withExclusiveCreation(of: key, in: context) {
+        return try container.withResolution(of: key, context: owner, source: binding.source) {
+            try container.synchronousCreations.withExclusiveCreation(of: key, in: owner) {
                 // Checked again: another thread may have created the service, or closing may have
                 // begun, while this one waited for the claim.
                 if let cached = try cachedInstance(for: key) {
@@ -217,7 +218,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         try await asyncInstances.resolve(
             key: key,
             binding: binding,
-            context: ObjectIdentifier(self),
+            context: owner,
             container: container,
             ensureActive: { try ensureActiveLocked() },
             completed: completedInstances,
@@ -241,8 +242,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
     /// same kind and ID can be created while this one is still disposing. Their lifetimes may overlap.
     /// Closing the application still waits for this scope's disposal to finish.
     public func close() async {
-        let owner = ObjectIdentifier(self)
-        if DisposalContext.owners.contains(owner) {
+        if DisposalContext.isDisposing(owner) {
             return
         }
         guard var inFlight = lock.withLock({ () -> [Task<UncheckedProviderValue, Error>]? in
@@ -264,7 +264,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: Resolver, ScopeStorage,
         for task in inFlight {
             task.cancel()
         }
-        await DisposalContext.$owners.withValue(DisposalContext.owners.union([owner])) {
+        await DisposalContext.disposing(owner) {
             while let task = inFlight.popLast() {
                 _ = try? await task.value
             }

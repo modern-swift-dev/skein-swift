@@ -19,7 +19,7 @@ import Foundation
 package final class SynchronousCreationGate: @unchecked Sendable {
     /// A binding in a given application or scope.
     private struct Slot: Hashable {
-        let context: ObjectIdentifier
+        let context: OwnerIdentity
         let key: BindingKey
     }
 
@@ -42,8 +42,8 @@ package final class SynchronousCreationGate: @unchecked Sendable {
     /// The binding each blocked thread waits for.
     private var waiting: [ThreadID: Slot] = [:]
     /// The number of claims held in each application or scope.
-    private var activeCreations: [ObjectIdentifier: Int] = [:]
-    private var idleWaiters: [ObjectIdentifier: [CheckedContinuation<Void, Never>]] = [:]
+    private var activeCreations: [OwnerIdentity: Int] = [:]
+    private var idleWaiters: [OwnerIdentity: [CheckedContinuation<Void, Never>]] = [:]
 
     /// Creates a gate with no claims.
     package init() {}
@@ -62,7 +62,7 @@ package final class SynchronousCreationGate: @unchecked Sendable {
     ///   thrown by `create`.
     package func withExclusiveCreation<Result>(
         of key: BindingKey,
-        in context: ObjectIdentifier,
+        in context: OwnerIdentity,
         _ create: () throws -> Result
     ) throws -> Result {
         let slot = Slot(context: context, key: key)
@@ -76,7 +76,7 @@ package final class SynchronousCreationGate: @unchecked Sendable {
     /// Call it once the owner has begun closing, so that no new creation can pass its activity check.
     ///
     /// - Parameter context: The identity of the application or scope.
-    package func waitUntilIdle(in context: ObjectIdentifier) async {
+    package func waitUntilIdle(in context: OwnerIdentity) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             condition.lock()
             guard activeCreations[context] != nil else {

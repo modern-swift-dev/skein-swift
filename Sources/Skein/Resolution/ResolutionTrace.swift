@@ -37,7 +37,7 @@ package final class ResolutionTrace: Sendable {
     ///   - context: The identity of the container or scope about to resolve it.
     /// - Returns: The entries from the frame already resolving `key` in `context` through the
     ///   innermost frame, outermost first, or `nil` when resolving `key` would not form a cycle.
-    package func cycle(resolving key: BindingKey, in context: ObjectIdentifier) -> [ResolutionTraceEntry]? {
+    package func cycle(resolving key: BindingKey, in context: OwnerIdentity) -> [ResolutionTraceEntry]? {
         var node: ResolutionTrace? = self
         while let current = node {
             if current.entry.context == context, current.entry.key == key {

@@ -67,6 +67,8 @@ package final class Container: Resolver, @unchecked Sendable {
         let entry: BindingEntry
     }
 
+    /// Identifies this application in task-local state and creation claims.
+    package let owner = OwnerIdentity()
     private let lock: NSRecursiveLock
     private let entries: [BindingKey: BindingEntry]
     private let declaredRoots: [DeclaredRoot]
@@ -528,17 +530,16 @@ package final class Container: Resolver, @unchecked Sendable {
     private func resolveSynchronousRoot(
         key: BindingKey, entry: BindingEntry, binding: Binding, provider: () throws -> Any
     ) throws -> Any {
-        let context = ObjectIdentifier(self)
         guard case .single = binding.lifetime else {
             // A factory caches nothing, so concurrent resolutions need no coordination.
             try lock.withLock { try ensureActive() }
-            return try withResolution(of: key, context: context, source: binding.source, provider)
+            return try withResolution(of: key, context: owner, source: binding.source, provider)
         }
         if let cached = try cachedSingle(in: entry) {
             return cached.value
         }
-        return try withResolution(of: key, context: context, source: binding.source) {
-            try synchronousCreations.withExclusiveCreation(of: key, in: context) {
+        return try withResolution(of: key, context: owner, source: binding.source) {
+            try synchronousCreations.withExclusiveCreation(of: key, in: owner) {
                 // Checked again: another thread may have created the service, or closing may have
                 // begun, while this one waited for the claim.
                 if let cached = try cachedSingle(in: entry) {
@@ -570,7 +571,7 @@ package final class Container: Resolver, @unchecked Sendable {
         guard case .single = binding.lifetime else {
             try lock.withLock { try ensureActive() }
             let value = try await withAsyncResolution(
-                of: key, context: ObjectIdentifier(self), source: binding.source, provider
+                of: key, context: owner, source: binding.source, provider
             )
             try lock.withLock { try ensureActive() }
             return value
@@ -578,7 +579,7 @@ package final class Container: Resolver, @unchecked Sendable {
         return try await asyncSingletons.resolve(
             key: key,
             binding: binding,
-            context: ObjectIdentifier(self),
+            context: owner,
             container: self,
             ensureActive: { try ensureActive() },
             completed: completedInstances,
@@ -721,8 +722,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// Synchronous creations still in progress are awaited, and their results disposed.
     /// Cached references are released as each instance finishes disposal.
     package func close() async {
-        let owner = ObjectIdentifier(self)
-        if DisposalContext.owners.contains(owner) {
+        if DisposalContext.isDisposing(owner) {
             return
         }
         guard var work = lock.withLock({ () -> (scopes: [any ScopeStorage], inFlight: [Task<UncheckedProviderValue, Error>])? in
@@ -744,7 +744,7 @@ package final class Container: Resolver, @unchecked Sendable {
         for task in work.inFlight {
             task.cancel()
         }
-        await DisposalContext.$owners.withValue(DisposalContext.owners.union([owner])) {
+        await DisposalContext.disposing(owner) {
             for scope in work.scopes {
                 await scope.close()
             }
@@ -799,7 +799,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Returns: The result of `resolve`.
     /// - Throws: A circular-dependency error or an error from `resolve`.
     package func withResolution<Result>(
-        of key: BindingKey, context: ObjectIdentifier,
+        of key: BindingKey, context: OwnerIdentity,
         source: SkeinSourceLocation? = nil, _ resolve: () throws -> Result
     ) throws -> Result {
         let trace = ResolutionContext.trace
@@ -820,7 +820,7 @@ package final class Container: Resolver, @unchecked Sendable {
     /// - Returns: The result of `resolve`.
     /// - Throws: A circular-dependency error or an error from `resolve`.
     package func withAsyncResolution<Result>(
-        of key: BindingKey, context: ObjectIdentifier,
+        of key: BindingKey, context: OwnerIdentity,
         source: SkeinSourceLocation? = nil,
         _ resolve: () async throws -> Result
     ) async throws -> Result {

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- `close()` always closes an application or scope. An owner created in a `Task {}` that an earlier owner's disposer or provider started could reuse the freed owner's memory address and be mistaken for it: `close()` then returned at once without disposing of anything, and resolving a scoped service failed with a false `circularDependency`. View-owned scopes were affected too.
+- A `Task {}` started by a disposer that closes the disposer's own application or scope now waits for that disposal to finish, like any other caller. It previously returned at once.
+
 ## 1.2.0 (2026-12-24)
 
 ### Fixes

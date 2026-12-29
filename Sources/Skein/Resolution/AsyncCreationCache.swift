@@ -66,7 +66,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
     package func resolve(
         key: BindingKey,
         binding: Binding,
-        context: ObjectIdentifier,
+        context: OwnerIdentity,
         container: Container,
         ensureActive: () throws -> Void,
         completed: CompletedInstances,
@@ -135,7 +135,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
 
     private func startCreation(
         key: BindingKey,
-        context: ObjectIdentifier,
+        context: OwnerIdentity,
         disposer: BindingDisposer?,
         trace: ResolutionTrace?,
         completed: CompletedInstances,

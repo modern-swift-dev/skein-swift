@@ -5,7 +5,7 @@ import Foundation
 /// started tasks resolving the same graph concurrently.
 package struct AsyncCreationIdentity: Hashable, @unchecked Sendable {
     /// The identity of the container or scope performing the creation.
-    package let context: ObjectIdentifier
+    package let context: OwnerIdentity
 
     /// A token distinguishing this creation from concurrent creations of the same binding.
     package let token: UUID

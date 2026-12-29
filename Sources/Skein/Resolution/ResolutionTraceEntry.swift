@@ -4,7 +4,7 @@ package struct ResolutionTraceEntry: @unchecked Sendable {
     package let key: BindingKey
 
     /// The identity of the container or scope resolving the binding.
-    package let context: ObjectIdentifier
+    package let context: OwnerIdentity
 
     /// The source location where the binding was registered, when available.
     package let source: SkeinSourceLocation?
