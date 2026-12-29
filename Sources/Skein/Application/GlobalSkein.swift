@@ -29,10 +29,49 @@ package enum GlobalSkein {
         case started(SkeinApplication)
     }
 
+    /// An application or startup that has been stopped and is still disposing of its services.
+    fileprivate enum Teardown: Sendable {
+        /// An application that is closing.
+        case application(SkeinApplication)
+        /// A cancelled startup, which closes its unpublished application before it finishes.
+        case startup(Startup)
+
+        /// Waits for disposal, unless disposal itself waits for the running code.
+        func finish() async {
+            switch self {
+                case let .application(application): await application.close()
+                case let .startup(startup): try? await startup.finish()
+            }
+        }
+    }
+
     /// Serializes access to the process-wide lifecycle state.
     package static let lock = NSRecursiveLock()
     /// The process-wide lifecycle state protected by ``lock``.
     package nonisolated(unsafe) static var state: State = .idle
+    /// Everything stopped that has not finished disposing yet, protected by ``lock``.
+    fileprivate nonisolated(unsafe) static var teardowns: [UUID: Teardown] = [:]
+
+    /// Closes the application being uninstalled, and keeps it until it has closed. Call under ``lock``.
+    fileprivate static func close(_ application: SkeinApplication) {
+        let token = UUID()
+        teardowns[token] = .application(application)
+        // Detached, because the caller may be a disposer that closing waits for.
+        Task.detached {
+            await application.close()
+            finishTeardown(token)
+        }
+    }
+
+    /// Cancels the startup in progress, which calls ``finishTeardown(_:)`` when it ends. Call under ``lock``.
+    fileprivate static func cancel(_ startup: Startup) {
+        teardowns[startup.token] = .startup(startup)
+        startup.task.cancel()
+    }
+
+    fileprivate static func finishTeardown(_ token: UUID) {
+        lock.withLock { teardowns[token] = nil }
+    }
 }
 
 /// Whether the process-wide Skein application has completed startup.
@@ -165,7 +204,8 @@ public var currentSkeinValidationReport: GraphValidationReport? {
     }
     let token = UUID()
     let task = Task<SkeinApplication, Error> { @MainActor in
-        try await WaitContext.perform(.startup(token)) {
+        defer { GlobalSkein.finishTeardown(token) }
+        return try await WaitContext.perform(.startup(token)) {
             do {
                 let candidate = try await SkeinApplication(validation: validation) { modules }
                 do {
@@ -374,14 +414,12 @@ private func installedApplication() throws -> SkeinApplication {
 /// bindings hold no disposable resources. Otherwise, call ``stopSkeinAndClose()`` to stop
 /// and await disposal.
 @MainActor public func stopSkein() {
-    let startup = GlobalSkein.lock.withLock { () -> GlobalSkein.Startup? in
+    GlobalSkein.lock.withLock {
         defer { GlobalSkein.state = .idle }
-        guard case let .starting(startup) = GlobalSkein.state else {
-            return nil
+        if case let .starting(startup) = GlobalSkein.state {
+            GlobalSkein.cancel(startup)
         }
-        return startup
     }
-    startup?.task.cancel()
 }
 
 /// Stops the process-wide application and awaits its disposal callbacks.
@@ -389,22 +427,24 @@ private func installedApplication() throws -> SkeinApplication {
 /// A validated startup still in progress is cancelled instead, and this function awaits the
 /// cancelled startup, including disposal of any services its eager roots already created.
 ///
+/// Every caller waits for disposal, whichever of them started it: concurrent calls all return once
+/// the application has closed, and a call after ``stopSkein()`` waits for the startup it cancelled.
+/// Skein can be started again meanwhile.
+///
 /// When a provider or disposer of the stopped application, or of a startup in progress, awaits this
 /// function, it returns before disposal has finished, because disposal waits for that provider or
 /// disposer. The application is uninstalled, or the startup cancelled, by the time it returns.
 @MainActor public func stopSkeinAndClose() async {
-    let stopped = GlobalSkein.lock.withLock { () -> (SkeinApplication?, GlobalSkein.Startup?) in
+    let teardowns = GlobalSkein.lock.withLock {
         defer { GlobalSkein.state = .idle }
         switch GlobalSkein.state {
-            case .idle: return (nil, nil)
-            case let .starting(startup): return (nil, startup)
-            case let .started(application): return (application, nil)
+            case .idle: break
+            case let .starting(startup): GlobalSkein.cancel(startup)
+            case let .started(application): GlobalSkein.close(application)
         }
+        return GlobalSkein.teardowns.values
     }
-    if let startup = stopped.1 {
-        startup.task.cancel()
-        // A cancelled startup closes its unpublished candidate application before it finishes.
-        try? await startup.finish()
+    for teardown in teardowns {
+        await teardown.finish()
     }
-    await stopped.0?.close()
 }
