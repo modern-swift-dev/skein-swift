@@ -38,9 +38,20 @@
         /// This lets SwiftUI build a replacement view before releasing the old one. The `id`
         /// identifies the scope in diagnostics.
         ///
-        /// The first `id` is kept for the view's identity: if it later changes, the original scope
-        /// is kept and a DEBUG warning is printed. Give the view a new identity with `.id(...)` to
-        /// replace the scope. If creating the scope fails, descendants receive
+        /// The first `id` and application are kept for the view's identity: if either later changes,
+        /// the original scope is kept and a DEBUG warning is printed. Give the view a new identity
+        /// with `.id(...)` to replace the scope. An app that replaces its application, for example
+        /// when the user switches accounts, must do that, or views resolve scoped services from the
+        /// previous application and other services from the new one:
+        ///
+        /// ```swift
+        /// AccountView()
+        ///     .skeinScope(AccountScope.self, id: account.userID)
+        ///     .skeinApplication(account.application)
+        ///     .id(account.id) // A new value for every application, not the user's ID.
+        /// ```
+        ///
+        /// If creating the scope fails, descendants receive
         /// ``SkeinSwiftUIError/scopeCreationFailed(scope:underlying:)``.
         ///
         /// - Parameters:

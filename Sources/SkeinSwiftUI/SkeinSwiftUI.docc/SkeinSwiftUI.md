@@ -95,6 +95,25 @@ struct SessionDetails: View {
 - Nested `.skeinScope` modifiers of the same kind follow nearest-value-wins behavior.
 - A wrapper resolving `in:` a kind with no surrounding modifier fails with ``SkeinSwiftUIError/missingScope(scope:)``, which is retried once the scope appears. If creating the scope throws, the wrapper fails with ``SkeinSwiftUIError/scopeCreationFailed(scope:underlying:)``, which is kept until `.id(...)` gives the view a new identity.
 
+### Replacing the application
+
+A view-owned scope belongs to the application it was created from, and is kept for the view's identity. If your app replaces its application, for example at sign-out or when the user switches accounts, change the identity of the view that owns the scope at the same time:
+
+```swift
+struct RootView: View {
+    let account: Account
+
+    var body: some View {
+        AccountView()
+            .skeinScope(AccountScope.self, id: account.id)
+            .skeinApplication(account.application)
+            .id(account.id)
+    }
+}
+```
+
+Without `.id(...)`, views that appear later resolve scoped services from the previous application and other services from the new one, which can put two accounts' data on one screen. DEBUG builds print a warning when the application or the scope's ID changes and the scope is kept.
+
 ## Retained results and retries
 
 Both wrappers follow the same rules. A resolving wrapper keeps its first result for the lifetime of the view's identity. Changing the environment application, qualifier, or arguments later does not resolve again; give the view a new identity with `.id(...)` to force a fresh resolution.

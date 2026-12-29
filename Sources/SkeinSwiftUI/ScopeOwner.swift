@@ -21,7 +21,14 @@
         private var scope: SkeinScopeInstance<Kind>?
         private var failure: SkeinError?
         #if DEBUG
-            private var createdID: AnyHashable?
+            /// The inputs the scope was created from, and the latest ones seen since.
+            private var originalInputs: Inputs?
+            private var latestInputs: Inputs?
+
+            private struct Inputs: Equatable {
+                let application: OwnerIdentity?
+                let id: AnyHashable
+            }
         #endif
 
         /// Returns the scope's state, creating the scope when an application is available.
@@ -36,12 +43,10 @@
             id: AnyHashable,
             create: (SkeinApplication, UUID) throws(SkeinError) -> SkeinScopeInstance<Kind>
         ) -> SkeinScopeEnvironment.Entry {
+            #if DEBUG
+                diagnoseChangedInputs(Inputs(application: application?.container.owner, id: id))
+            #endif
             if let scope {
-                #if DEBUG
-                    if createdID != id {
-                        debugPrint("skeinScope(\(String(reflecting: Kind.self)), id:) kept its original scope because its ID changed. Use .id(...) to replace it.")
-                    }
-                #endif
                 return .available(scope)
             }
             if let failure {
@@ -50,18 +55,45 @@
             guard let application else {
                 return .pending
             }
+            #if DEBUG
+                originalInputs = Inputs(application: application.container.owner, id: id)
+                latestInputs = originalInputs
+            #endif
             do throws(SkeinError) {
                 let created = try create(application, token)
                 scope = created
-                #if DEBUG
-                    createdID = id
-                #endif
                 return .available(created)
             } catch {
                 failure = error
                 return .failed(error)
             }
         }
+
+        #if DEBUG
+            /// Warns about an input that is ignored because the scope, or its failure, is kept.
+            ///
+            /// The owning view is evaluated for unrelated reasons too, so each change is reported once.
+            @MainActor private func diagnoseChangedInputs(_ inputs: Inputs) {
+                guard let original = originalInputs, inputs != latestInputs else {
+                    return
+                }
+                latestInputs = inputs
+                let kept = scope == nil ? "its original failure" : "its original scope"
+                let modifier = "skeinScope(\(String(reflecting: Kind.self)), id:)"
+                if inputs.application != original.application {
+                    DeveloperWarning.handler(
+                        """
+                        \(modifier) kept \(kept) because the environment's Skein application changed. Scoped services \
+                        still come from the previous application. Apply .id(...) with a value that changes together with \
+                        the application.
+                        """
+                    )
+                }
+                if inputs.id != original.id {
+                    DeveloperWarning.handler("\(modifier) kept \(kept) because its ID changed. Use .id(...) to replace it.")
+                }
+            }
+        #endif
 
         deinit {
             // Erased so the closing task does not capture the generic scope kind.

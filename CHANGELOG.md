@@ -15,6 +15,7 @@
 - `get`, `nonisolatedGet`, `actorGet` and the SkeinSwiftUI `resolving` functions accept `as:` to name the type of assisted arguments, for example `get(Presenter.self, arguments: session, as: (any Session).self)`. In Swift 6 mode, an `any Session` value alone selects the binding for its concrete type.
 - `SkeinResolutionError.registeredArgumentTypes` lists the argument types a service has assisted bindings for when none matches the request.
 - An empty scope can be created from any isolation, as a seeded one already could: `createScope(_:id:)` is no longer isolated to the main actor. Existing calls compile unchanged; an `await` that is no longer needed produces a warning.
+- DEBUG builds warn when `.skeinScope` keeps a scope although the environment's application changed, and when its ID changes after creating the scope failed. The guide shows how to replace the application together with `.id(...)`.
 
 ### Fixes
 
