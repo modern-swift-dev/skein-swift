@@ -112,6 +112,8 @@ await application.close()
 
 A provider or disposer may itself close or stop the application or scope it belongs to, for example when signing in fails. Closing waits for that provider or disposer, so its call to `close()` or `stopSkeinAndClose()` cannot wait for closing: it returns once closing has begun, and disposal finishes after the provider or disposer has returned. Any other caller, including a `Task {}` started by a disposer, waits until disposal has finished.
 
+Disposers may also close other scopes and applications, even ones that are already closing. A disposer waits for the other owner unless that owner is waiting for it, so overlapping closes always finish. In particular, a scope disposer that closes the application does not wait: all of the scope's services are disposed first, then the application's singles. Call `close()` in the disposer itself. An `async let` or task-group child of the disposer counts as any other caller, so it would wait for a disposal that cannot finish before it.
+
 `stopSkein()` only *stops* the process-wide application: it uninstalls it without *closing* it, so no disposer runs and its cached services and active scopes are released without disposal. Use `await stopSkeinAndClose()` to stop and close the global application, awaiting disposal of its cached resources.
 
 SwiftUI view-hierarchy integration is documented in the separate `SkeinSwiftUI` documentation archive.
