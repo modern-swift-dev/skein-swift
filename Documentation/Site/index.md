@@ -16,6 +16,13 @@ A small application module
 ```swift
 import Skein
 
+protocol HTTPClient { }
+final class URLSessionClient: HTTPClient { }
+
+final class UserService {
+    init(client: any HTTPClient) { }
+}
+
 let appModule = module {
     single((any HTTPClient).self, provider: { _ in URLSessionClient() })
     factory(UserService.self, using: UserService.init)
@@ -26,7 +33,7 @@ let service: UserService = try get()
 stopSkein()
 ```
 
-`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services or scopes hold resources that must be disposed.
+`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services hold resources that must be disposed.
 
 ## Capabilities
 
@@ -34,7 +41,7 @@ Register values as lazy singletons, factories, and typed scopes. Use constructor
 
 ## Platform support
 
-Skein uses Swift 6 and supports macOS 15, iOS 17, tvOS 17, watchOS 10, and visionOS 1.
+Skein needs Swift 6.4 and supports macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, and Linux.
 
 ## Source and docs
 

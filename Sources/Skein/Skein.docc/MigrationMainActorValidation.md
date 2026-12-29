@@ -5,6 +5,10 @@
 Skein's canonical API is now MainActor-isolated. Rename former MainActor-prefixed calls to their unprefixed forms:
 
 ```swift
+import Skein
+
+final class AppPresenter { }
+
 let uiModule = module {
     single(AppPresenter.self, using: AppPresenter.init)
 }
@@ -21,7 +25,20 @@ Former unprefixed concurrent bindings become `nonisolatedSingle`, `nonisolatedFa
 
 Declare each startup root once on its registration. `.structural` inspects known constructor edges without running the provider; `.eager` adds sequential startup resolution after all structural checks pass.
 
+<!-- separate example -->
 ```swift
+import Skein
+
+final class APIClient { }
+
+final class AppPresenter {
+    init(client: APIClient) { }
+}
+
+let coreModule = module {
+    single(APIClient.self, using: APIClient.init)
+}
+
 let uiModule = module {
     factory(AppPresenter.self, using: AppPresenter.init)
         .root(.eager)
@@ -39,7 +56,7 @@ The startup report retains opaque closure bindings as diagnostics. Eager singlet
 
 ## Other breaking renames
 
-- List modules directly in application builders; arrays, optionals, branches, and loops compose naturally.
+- List modules directly in application builders; arrays, branches (including `if let` for optional modules), and loops compose naturally.
 - Use `instance(value)` for supplied configuration values.
 - Use `using:` for constructor injection at any arity and for assisted constructors whose runtime argument is first.
 - Write closure-based assisted registrations with `provider:` or a trailing closure, and constructors with `using:`.

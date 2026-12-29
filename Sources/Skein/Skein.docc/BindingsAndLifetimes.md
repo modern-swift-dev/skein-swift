@@ -19,12 +19,12 @@ final class RequestID {
     let value = UUID()
 }
 
-let module = module {
+let sessionModule = module {
     single(SessionStore.self, using: SessionStore.init)
     factory(RequestID.self, using: RequestID.init)
 }
 
-try startSkein { module }
+try startSkein { sessionModule }
 
 let firstStore: SessionStore = try get()
 let secondStore: SessionStore = try get()
@@ -52,12 +52,31 @@ let feature = module {
 }
 ```
 
+## Existing values
+
+Use `instance` to register a value you already have. `instance(value)` registers it under its concrete type, even when the variable has a protocol type, so name the type that consumers resolve:
+
+```swift
+protocol FeatureFlags { }
+struct RemoteFeatureFlags: FeatureFlags { }
+
+let flags: any FeatureFlags = RemoteFeatureFlags()
+let configuration = module {
+    // instance(flags) would register RemoteFeatureFlags.
+    instance((any FeatureFlags).self, value: flags)
+}
+```
+
 ## Constructor registrations
 
 When a type can be constructed entirely from unqualified dependencies, use `using:`. Parameter packs support any constructor arity and record every dependency edge for structural validation.
 
+<!-- separate example -->
 ```swift
+import Skein
+
 final class APIClient { }
+
 final class ProfileLoader {
     init(client: APIClient) { }
 }
@@ -73,6 +92,12 @@ The exposed service type may be a protocol existential. Use a closure registrati
 `scoped`, `nonisolatedScoped`, and `actorScoped` accept `using:` too. Their dependencies resolve from the scope: scoped bindings of the same scope kind first, then single and factory bindings.
 
 ```swift
+enum SessionScope: SkeinScope { }
+
+final class SessionModel {
+    init(client: APIClient) { }
+}
+
 let session = module {
     single(APIClient.self, using: APIClient.init)
     scoped(SessionScope.self, SessionModel.self, using: SessionModel.init)
@@ -84,6 +109,8 @@ let session = module {
 Unprefixed bindings and `get` are MainActor-isolated by default. Services do not need to conform to `Sendable`.
 
 ```swift
+struct AppConfiguration { }
+
 @MainActor final class ScreenCoordinator {
     init(configuration: AppConfiguration) { }
 }

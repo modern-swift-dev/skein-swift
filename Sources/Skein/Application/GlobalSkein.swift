@@ -497,8 +497,8 @@ private func installedApplication() throws -> SkeinApplication {
 /// ``SkeinError/notStarted``. A validated startup still in progress is cancelled instead.
 ///
 /// - Important: Stopping does **not** close the application. Its disposers never run, and
-///   its cached services and active scopes are released without disposal. Starting Skein
-///   again afterwards leaves the previous application's resources undisposed.
+///   its cached services are released without disposal. Starting Skein again afterwards
+///   leaves the previous application's resources undisposed.
 ///
 /// Skipping disposal is acceptable when the process is about to exit, or in tests whose
 /// bindings hold no disposable resources. Otherwise, call ``stopSkeinAndClose()`` to stop

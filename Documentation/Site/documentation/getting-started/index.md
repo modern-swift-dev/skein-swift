@@ -11,10 +11,11 @@ Skein modules declare what consumers resolve. Providers receive a resolver for t
 
 ## 1. Check requirements and add the package
 
-Skein uses Swift 6. The package supports macOS 15, iOS 17, tvOS 17, watchOS 10, and visionOS 1. Add the versioned package dependency in Xcode or your Swift Package Manager manifest, then depend on the `Skein` product.
+Skein needs Swift 6.4. The package supports macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, and Linux. Add the versioned package dependency in Xcode or your Swift Package Manager manifest, then depend on the `Skein` product.
 
 Package.swift, Skein {{version}}
 
+<!-- not compiled: package manifest -->
 ```swift
 dependencies: [
     .package(url: "https://github.com/modern-swift-dev/skein-swift.git", from: "{{version}}")
@@ -68,7 +69,7 @@ let clock = try get((any Clock).self)
 stopSkein()
 ```
 
-`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services or scopes hold resources that must be disposed.
+`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services hold resources that must be disposed.
 
 ## 4. Validate declared startup roots
 
@@ -77,6 +78,12 @@ A structural root checks constructor edges without running its provider. An eage
 Async validated startup
 
 ```swift
+final class APIClient { }
+
+final class FeatureService {
+    init(client: APIClient) { }
+}
+
 let featureModule = module {
     single(APIClient.self, using: APIClient.init)
     factory(FeatureService.self, using: FeatureService.init)

@@ -5,6 +5,22 @@
 The global API owns one optional default application. List modules directly in its builder:
 
 ```swift
+import Skein
+
+final class APIClient { }
+
+final class FeatureService {
+    init(client: APIClient) { }
+}
+
+let appModule = module {
+    single(APIClient.self, using: APIClient.init)
+}
+
+let featureModule = module {
+    factory(FeatureService.self, using: FeatureService.init)
+}
+
 try startSkein {
     appModule
     featureModule
@@ -14,7 +30,7 @@ defer { stopSkein() }
 let service: FeatureService = try get()
 ```
 
-*Stopping* uninstalls the process-wide application; *closing* disposes an application's cached services and active scopes. `stopSkein()` only stops: disposers never run, and the old application's resources are released without disposal, even if Skein is started again. That is acceptable at process exit or in tests that hold no disposable resources. Use `await stopSkeinAndClose()` to stop and close, awaiting disposal. Concurrent calls all wait for the same disposal, and Skein can be started again before it has finished. `isSkeinStarted` is a snapshot; `startSkeinIfNeeded` atomically installs only the first candidate and does not evaluate later builders.
+*Stopping* uninstalls the process-wide application; *closing* disposes an application's cached services and open scopes. `stopSkein()` only stops: disposers never run, and the old application's cached services are released without disposal, even if Skein is started again. That is acceptable at process exit or in tests that hold no disposable resources. Use `await stopSkeinAndClose()` to stop and close, awaiting disposal. Concurrent calls all wait for the same disposal, and Skein can be started again before it has finished. `isSkeinStarted` is a snapshot; `startSkeinIfNeeded` atomically installs only the first candidate and does not evaluate later builders.
 
 ## Declared roots and validated startup
 
@@ -25,14 +41,14 @@ Attach root policy to the binding that owns it. Validated startup walks the depe
 - A *scope root* is a structural root on a scoped binding. It is validated from the point of view of its scope kind: its dependencies resolve to scoped bindings of the same kind first, then to single and factory bindings, as they do at runtime.
 
 ```swift
-let featureModule = module {
-    single(APIClient.self, using: APIClient.init)
+let eagerModule = module {
     factory(FeatureService.self, using: FeatureService.init)
         .root(.eager)
 }
 
 let application = try await SkeinApplication(validation: .declaredRoots) {
-    featureModule
+    appModule
+    eagerModule
 }
 print(application.startupValidationReport?.opaqueBindings ?? [])
 ```
@@ -46,6 +62,8 @@ let installed = try await startSkeinIfNeeded(validation: .declaredRoots) {
 }
 ```
 
+Startup runs in a task of its own that `stopSkein()` and `stopSkeinAndClose()` cancel. Cancelling the task that called `startSkein` does not cancel startup.
+
 After global publication, `currentSkeinValidationReport` exposes the installed application's report under the lifecycle lock and returns `nil` after stop.
 
 Opaque closure providers appear in the validation report but are not failures. Constructor registrations expose all parameter-pack edges. Structural assisted roots are allowed; eager assisted roots are rejected with `SkeinError.eagerAssistedRoot`.
@@ -55,6 +73,12 @@ Opaque closure providers appear in the validation report but are not failures. C
 Mark a scoped binding as a structural root to validate its graph at startup. No provider runs, and the scope root is reported like any other root. Register it with a constructor (`using:`) so its dependency edges are known:
 
 ```swift
+enum SessionScope: SkeinScope { }
+
+final class SessionModel {
+    init(client: APIClient) { }
+}
+
 let sessionModule = module {
     single(APIClient.self, using: APIClient.init)
     scoped(SessionScope.self, SessionModel.self, using: SessionModel.init)

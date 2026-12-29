@@ -8,10 +8,16 @@ Read the [Skein website](https://modern-swift-dev.github.io/docs/skein-swift/) o
 
 A skein is a length of thread gathered into a connected bundle. The name reflects how this library brings the individual threads of an application's dependency graph together into one explicit, inspectable composition.
 
+## Requirements
+
+- Swift 6.4 or later
+- macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, or Linux
+
 ## Install
 
 Add `https://github.com/modern-swift-dev/skein-swift` as a package dependency in Xcode, or add it to a Swift Package Manager manifest:
 
+<!-- not compiled: package manifest -->
 ```swift
 dependencies: [
     .package(
@@ -23,6 +29,7 @@ dependencies: [
 
 Then depend on the `Skein` product:
 
+<!-- not compiled: package manifest -->
 ```swift
 .product(name: "Skein", package: "skein-swift")
 ```
@@ -54,7 +61,7 @@ let service: UserService = try get()
 stopSkein()
 ```
 
-`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services or scopes hold resources that must be disposed.
+`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services hold resources that must be disposed.
 
 All setup and resolution operations that can fail use Swift error handling, so call them with `try` and handle failures appropriate to your application.
 

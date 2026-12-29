@@ -2,8 +2,9 @@
 
 [Documentation index](<doc:Skein>)
 
-Add the package to your Xcode project or Swift Package Manager manifest, then depend on its `Skein` product:
+Skein needs Swift 6.4 and supports macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, and Linux. Add the package to your Xcode project or Swift Package Manager manifest, then depend on its `Skein` product:
 
+<!-- not compiled: package manifest -->
 ```swift
 .product(name: "Skein", package: "skein-swift")
 ```
@@ -36,6 +37,8 @@ let appModule = module {
 }
 ```
 
+The examples in these guides are written as in `main.swift`. In any other file, a global or static module needs `@MainActor`, as in `@MainActor let appModule = module { ... }`, unless your target uses MainActor as its default isolation.
+
 Start the global container before resolving services. Use the contextual type with `get()` when Swift can infer it, or supply the type explicitly.
 
 ```swift
@@ -50,6 +53,6 @@ let clock = try get((any Clock).self)
 stopSkein()
 ```
 
-`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services or scopes hold resources that must be disposed. See <doc:LifecycleAndErrors>.
+`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services hold resources that must be disposed. See <doc:LifecycleAndErrors>.
 
 The unprefixed registration and resolution APIs are MainActor-isolated. `get`, `startSkein`, and binding providers can throw. See <doc:LifecycleAndErrors> for the errors to handle.

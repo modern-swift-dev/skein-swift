@@ -2,7 +2,7 @@
 
 [Documentation index](<doc:Skein>)
 
-Modules keep registrations close to the feature that owns them. Application builders accept individual modules, arrays, optionals, conditions, and loops directly.
+Modules keep registrations close to the feature that owns them. Application builders accept individual modules, arrays, conditions, and loops. Unwrap an optional module with `if let`.
 
 ```swift
 import Skein

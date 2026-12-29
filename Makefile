@@ -9,7 +9,7 @@ TVOS_DESTINATION ?= platform=tvOS Simulator,name=Apple TV 4K (4th generation),OS
 WATCHOS_DESTINATION ?= platform=watchOS Simulator,name=Apple Watch Series 12 (46mm),OS=27.3
 VISIONOS_DESTINATION ?= platform=visionOS Simulator,name=Apple Vision Pro,OS=27.3
 
-.PHONY: setup lint format documentation test test-swift test-examples test-linux test-macos \
+.PHONY: setup lint format documentation check-documentation-examples test test-swift test-examples test-linux test-macos \
 	test-ios test-tvos test-watchos test-visionos test-apple test-thread-sanitizer test-all
 
 setup:
@@ -33,6 +33,10 @@ format:
 documentation:
 
 	bash Scripts/build-documentation.sh
+
+check-documentation-examples:
+
+	bash Scripts/check-documentation-examples.sh
 
 test-linux:
 	docker run \
@@ -85,7 +89,7 @@ test-visionos:
 
 test-apple: test-macos test-ios test-tvos test-watchos test-visionos
 
-test-all: test-apple test-thread-sanitizer test-examples test-linux
+test-all: test-apple test-thread-sanitizer test-examples check-documentation-examples test-linux
 
 .PHONY: lint-workflows
 

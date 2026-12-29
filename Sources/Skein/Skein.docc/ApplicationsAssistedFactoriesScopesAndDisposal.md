@@ -26,7 +26,10 @@ Validated construction uses binding-owned roots and `try await SkeinApplication(
 
 Use an assisted factory when construction needs one runtime value. The static argument type at the call site is part of the binding identity, so ordinary and multiple assisted factories for the same service and qualifier can coexist. Assisted bindings are factories and can only be resolved at a call site, not from another provider.
 
+<!-- separate example -->
 ```swift
+import Skein
+
 struct UserID: Hashable { let value: String }
 
 final class UserPresenter {
@@ -45,7 +48,22 @@ A subclass value passed through a base-class variable selects the factory regist
 
 Name the argument type with `as:` when the factory is registered for a protocol. Swift 6 passes an `any Session` value to a generic function as its concrete type, so without `as:` the lookup misses the factory registered for `any Session`, or finds one registered for the concrete type:
 
+<!-- separate example -->
 ```swift
+import Skein
+
+protocol Session { }
+final class LiveSession: Session { }
+
+final class SessionPresenter {
+    init(session: any Session) { }
+}
+
+let features = module {
+    factory(SessionPresenter.self, arguments: (any Session).self, using: SessionPresenter.init)
+}
+
+let application = try SkeinApplication { features }
 let session: any Session = LiveSession()
 let presenter = try application.get(SessionPresenter.self, arguments: session, as: (any Session).self)
 ```
@@ -60,7 +78,10 @@ Initializer references include parameters that have Swift default values. Skein 
 
 Declare a marker type, register `scoped` dependencies for it, then create a scope with a hashable, sendable ID. A scope inherits root bindings, shares root singletons, creates factories normally, and caches its scoped bindings until it closes. A scoped registration shadows a root binding with the same type and qualifier inside a matching scope.
 
+<!-- separate example -->
 ```swift
+import Skein
+
 struct UserScope: SkeinScope { }
 
 final class UserSession { }
@@ -78,9 +99,14 @@ Once closing begins, all resolution through that scope fails, including inherite
 
 Scopes can be created from any isolation. Only one active `(scope type, ID)` pair is allowed. IDs compare as `AnyHashable`, so `1` and `Int64(1)` are the same ID. A scope frees its ID as soon as it begins closing, so a replacement with the same ID can be created while the previous scope is still disposing; their lifetimes may briefly overlap. Scopes are flat: one scope cannot depend on bindings from another scope, and root bindings cannot depend on scoped bindings.
 
-To supply an existing Sendable value, use `application.createScope(_:id:seeding:as:qualifier:)`. Register a scoped binding for the service type in the same scope kind first, and name that type with `as:`, plus its qualifier when the binding is qualified. The seed replaces the provider result for this scope, and the binding's disposer runs when the scope closes. This lets integrations inject an externally created context while preserving scope ownership and cleanup.
+To supply an existing Sendable value, use `application.createScope(_:id:seeding:as:qualifier:)`. Register a scoped binding for the service type in the same scope kind first, and name that type with `as:`, plus its qualifier when the binding is qualified. The seed replaces the provider result for this scope, and the binding's disposer runs when the scope closes. This lets integrations inject an externally created context while preserving scope ownership and cleanup. When every scope is seeded, register the binding with a closure provider: validation cannot know that a constructor (`using:`) will never run, and rejects its missing dependencies.
 
+<!-- separate example -->
 ```swift
+import Skein
+
+struct UserScope: SkeinScope { }
+
 protocol Session: Sendable { }
 final class LiveSession: Session { }
 
@@ -97,7 +123,7 @@ let scope = try application.createScope(
 
 ### Scope ownership
 
-An application owns every scope it creates until that scope is closed. It keeps the scope and its cached services in memory even when no caller still references the scope, which guarantees that their disposers eventually run. Close each scope when its work finishes: in a long-running app, scopes that are never closed accumulate until the application closes. Closing the application closes any scopes that are still open, and waits for scopes that are still closing to finish disposal.
+An application owns every scope it creates until that scope is closed. It keeps the scope and its cached services in memory even when no caller still references the scope, which guarantees that their disposers eventually run. Close each scope when its work finishes: in a long-running app, scopes that are never closed accumulate until the application closes. Closing the application closes any scopes that are still open, and waits for scopes that are still closing to finish disposal. An application with open scopes must be closed: dropping the last reference to it leaks the application, its scopes, and their services, and no disposer runs.
 
 ## Async disposal
 
@@ -107,8 +133,11 @@ Disposal runs in a task of its own. Cancelling the task that called `close()` do
 
 Factories have no `onClose`: Skein does not keep the services they create, so their callers release them. A factory provider running when the application closes delays disposal until it returns (a custom-actor one is cancelled first), and its caller gets `SkeinError.applicationClosed`. Factories belong to the application, also when a scope resolves them, so closing a scope does not wait for them: if you pass a scoped service to an assisted factory, close the scope after the factory has returned.
 
+<!-- separate example -->
 ```swift
-final class Connection {
+import Skein
+
+@MainActor final class Connection {
     func disconnect() async { }
 }
 
@@ -127,6 +156,6 @@ A provider or disposer may itself close or stop the application or scope it belo
 
 Disposers may also close other scopes and applications, even ones that are already closing. A disposer waits for the other owner unless that owner is waiting for it, so overlapping closes always finish. In particular, a scope disposer that closes the application does not wait: all of the scope's services are disposed first, then the application's singles. Call `close()` in the disposer itself. An `async let` or task-group child of the disposer counts as any other caller, so it would wait for a disposal that cannot finish before it.
 
-`stopSkein()` only *stops* the process-wide application: it uninstalls it without *closing* it, so no disposer runs and its cached services and active scopes are released without disposal. Use `await stopSkeinAndClose()` to stop and close the global application, awaiting disposal of its cached resources.
+`stopSkein()` only *stops* the process-wide application: it uninstalls it without *closing* it, so no disposer runs and its cached services are released without disposal. Use `await stopSkeinAndClose()` to stop and close the global application, awaiting disposal of its cached resources.
 
 SwiftUI view-hierarchy integration is documented in the separate `SkeinSwiftUI` documentation archive.

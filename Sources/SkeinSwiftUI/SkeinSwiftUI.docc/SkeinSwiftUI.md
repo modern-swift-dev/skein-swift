@@ -7,6 +7,7 @@ Use Skein services in SwiftUI view hierarchies.
 Add the separate `SkeinSwiftUI` product, then supply an application explicitly to a view hierarchy. There is no global fallback, and nested values follow SwiftUI's nearest-value-wins behavior.
 
 ```swift
+import Skein
 import SkeinSwiftUI
 import SwiftUI
 
@@ -33,8 +34,10 @@ let application = try! SkeinApplication {
     module { factory(AccountModel.self, using: AccountModel.init) }
 }
 
-AccountView().skeinApplication(application)
+let rootView = AccountView().skeinApplication(application)
 ```
+
+Both `Skein` and `SwiftUI` declare a type named `Binding`. In a file that imports both, write SwiftUI's property wrapper as `@SwiftUI.Binding`.
 
 `SkeinStateObject.resolving(arguments:qualifier:)` supports assisted factories. When a factory is registered for a protocol, name it: `.resolving(arguments: session, as: (any Session).self)`. `.instance(model)` works without an environment application and preserves identity. The wrapper retains either the object or failure; its projected value is `Result<Model, Error>?`.
 
@@ -69,6 +72,14 @@ Use `.skeinScope(_:id:)` to give a view a scope that lives as long as the view's
 ```swift
 enum SessionScope: SkeinScope { }
 
+struct User: Identifiable {
+    let id: String
+}
+
+@MainActor final class SessionModel: ObservableObject {
+    @Published var status = "Signed in"
+}
+
 struct SessionView: View {
     let user: User
 
@@ -85,7 +96,9 @@ struct SessionDetails: View {
         _model = .resolving(in: SessionScope.self)
     }
 
-    var body: some View { /* ... */ }
+    var body: some View {
+        if let model { Text(model.status) }
+    }
 }
 ```
 
@@ -93,6 +106,7 @@ struct SessionDetails: View {
 - Use `.skeinScope(_:id:seeding:as:qualifier:)` to place an existing service in the scope when it is created. The seed is captured once.
 - Each view owns its own scope: view-owned scopes never conflict with each other or with scopes created directly from the application, even with the same kind and ID. If the `id` changes while the view keeps its identity, the original scope is kept; use `.id(...)` to replace it.
 - Apply `.skeinApplication(_:)` outside `.skeinScope(_:id:)`, that is, after it. In the other order the scope finds no application, and wrappers resolving `in:` it fail with ``SkeinSwiftUIError/missingApplication``.
+- Apply `.skeinScope` to a `NavigationStack`, not to the content inside it: pushed destinations inherit the environment of the stack, not that of the view that pushed them.
 - Nested `.skeinScope` modifiers of the same kind follow nearest-value-wins behavior.
 - A wrapper resolving `in:` a kind with no surrounding modifier fails with ``SkeinSwiftUIError/missingScope(scope:)``, which is retried once the scope appears. If creating the scope throws, the wrapper fails with ``SkeinSwiftUIError/scopeCreationFailed(scope:underlying:)``, which is kept until `.id(...)` gives the view a new identity.
 
@@ -101,17 +115,27 @@ struct SessionDetails: View {
 A view-owned scope belongs to the application it was created from, and is kept for the view's identity. If your app replaces its application, for example at sign-out or when the user switches accounts, change the identity of the view that owns the scope at the same time:
 
 ```swift
+enum AccountScope: SkeinScope { }
+
+struct SignedInAccount: Identifiable {
+    let id = UUID()
+    let userID: String
+    let application: SkeinApplication
+}
+
 struct RootView: View {
-    let account: Account
+    let account: SignedInAccount
 
     var body: some View {
         AccountView()
-            .skeinScope(AccountScope.self, id: account.id)
+            .skeinScope(AccountScope.self, id: account.userID)
             .skeinApplication(account.application)
             .id(account.id)
     }
 }
 ```
+
+Create a new `SignedInAccount` for every sign-in, so that its `id` changes together with the application. A user ID is not enough: it stays the same when a user signs out and back in.
 
 Without `.id(...)`, views that appear later resolve scoped services from the previous application and other services from the new one, which can put two accounts' data on one screen. DEBUG builds print a warning when the application or the scope's ID changes and the scope is kept.
 

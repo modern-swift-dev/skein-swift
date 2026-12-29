@@ -8,7 +8,6 @@ The global API remains useful when testing application startup, but tests that u
 
 ```swift
 import Skein
-import Foundation
 import XCTest
 
 protocol UserAPI {
