@@ -285,6 +285,8 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
     /// scope awaits `close()`, the scope begins closing and the call returns before disposal has finished.
     /// The scope finishes closing after that provider or disposer has returned.
     ///
+    /// Cancelling the calling task does not cancel disposers, and the call still waits for them.
+    ///
     /// Subsequent resolution attempts, including inherited root bindings, fail because the scope is closed.
     /// Custom-actor creations still in progress in this scope are cancelled and awaited, and their results
     /// disposed; a provider that ignores cancellation delays closing until it returns. Factories requested
