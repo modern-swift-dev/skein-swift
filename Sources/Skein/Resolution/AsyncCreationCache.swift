@@ -83,32 +83,31 @@ package final class AsyncCreationCache: @unchecked Sendable {
         }) {
             return cached.value
         }
-        return try await container.withAsyncResolution(of: key, context: context, source: binding.source) {
-            let trace = ResolutionContext.trace
-            let selected: State = try lock.withLock {
-                try ensureActive()
-                if let existing = states[key] {
-                    return existing
-                }
-                let inFlight = startCreation(
-                    key: key, context: context, disposer: binding.disposer, trace: trace,
-                    completed: completed, provider: provider
-                )
-                states[key] = .inFlight(inFlight)
-                return .inFlight(inFlight)
+        try container.checkForCycle(resolving: key, in: context)
+        let trace = ResolutionContext.trace
+        let selected: State = try lock.withLock {
+            try ensureActive()
+            if let existing = states[key] {
+                return existing
             }
-            switch selected {
-                case let .resolved(cached):
-                    return cached.value
-                case let .inFlight(inFlight):
-                    let waitEdge = try container.beginAsyncWait(on: inFlight.identity)
-                    defer { container.endAsyncWait(waitEdge) }
-                    let outcome = try await inFlight.result.value()
-                    // A creation that finished, or was cancelled, after the owner began closing
-                    // reports the closure.
-                    try lock.withLock { try ensureActive() }
-                    return try outcome.get().value
-            }
+            let inFlight = startCreation(
+                key: key, context: context, binding: binding, trace: trace,
+                completed: completed, provider: provider
+            )
+            states[key] = .inFlight(inFlight)
+            return .inFlight(inFlight)
+        }
+        switch selected {
+            case let .resolved(cached):
+                return cached.value
+            case let .inFlight(inFlight):
+                let waitEdge = try container.beginAsyncWait(on: inFlight.identity)
+                defer { container.endAsyncWait(waitEdge) }
+                let outcome = try await inFlight.result.value()
+                // A creation that finished, or was cancelled, after the owner began closing
+                // reports the closure.
+                try lock.withLock { try ensureActive() }
+                return try outcome.get().value
         }
     }
 
@@ -136,7 +135,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
     private func startCreation(
         key: BindingKey,
         context: OwnerIdentity,
-        disposer: BindingDisposer?,
+        binding: Binding,
         trace: ResolutionTrace?,
         completed: CompletedInstances,
         provider: @escaping @Sendable () async throws -> Any
@@ -144,12 +143,11 @@ package final class AsyncCreationCache: @unchecked Sendable {
         let token = UUID()
         let identity = AsyncCreationIdentity(context: context, token: token, key: key)
         let result = SharedCreationResult<UncheckedProviderValue>()
+        let entry = ResolutionTraceEntry(key: key, context: context, source: binding.source, creation: identity)
         let task = Task.detached { [self] in
             do {
-                let value = try await AsyncCreationContext.$current.withValue(identity) {
-                    try await ResolutionContext.$trace.withValue(trace) {
-                        try await UncheckedProviderValue(value: provider())
-                    }
+                let value = try await Container.withAsyncResolution(of: entry, parent: trace) {
+                    try await UncheckedProviderValue(value: provider())
                 }
                 recordSuccess(key: key, token: token, value: value, completed: completed)
                 result.complete(with: .success(value))
@@ -162,7 +160,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
                 throw error
             }
         }
-        return InFlight(identity: identity, task: task, result: result, disposer: disposer)
+        return InFlight(identity: identity, task: task, result: result, disposer: binding.disposer)
     }
 
     private func recordSuccess(

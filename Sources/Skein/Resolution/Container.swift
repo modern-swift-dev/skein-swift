@@ -597,9 +597,9 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     ) async throws -> Any {
         guard case .single = binding.lifetime else {
             try lock.withLock { try ensureActive() }
-            let value = try await withAsyncResolution(
-                of: key, context: owner, source: binding.source, provider
-            )
+            try checkForCycle(resolving: key, in: owner)
+            let entry = ResolutionTraceEntry(key: key, context: owner, source: binding.source)
+            let value = try await Self.withAsyncResolution(of: entry, parent: ResolutionContext.trace, provider)
             try lock.withLock { try ensureActive() }
             return value
         }
@@ -816,7 +816,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         }
     }
 
-    /// Executes a synchronous resolution operation while tracking its dependency path.
+    /// Runs a synchronous provider while tracking its dependency path.
     ///
     /// - Parameters:
     ///   - key: The key of the binding being resolved.
@@ -829,34 +829,43 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         of key: BindingKey, context: OwnerIdentity,
         source: SkeinSourceLocation? = nil, _ resolve: () throws -> Result
     ) throws -> Result {
-        let trace = ResolutionContext.trace
-        if let cycle = trace?.cycle(resolving: key, in: context) {
-            throw SkeinError.circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
-        }
-        let entry = ResolutionTraceEntry(key: key, context: context, source: source)
-        return try ResolutionContext.$trace.withValue(ResolutionTrace(entry: entry, parent: trace), operation: resolve)
+        try checkForCycle(resolving: key, in: context)
+        let trace = ResolutionTrace(
+            entry: ResolutionTraceEntry(key: key, context: context, source: source),
+            parent: ResolutionContext.trace,
+            thread: .current
+        )
+        defer { trace.finish() }
+        return try ResolutionContext.$trace.withValue(trace, operation: resolve)
     }
 
-    /// Executes an asynchronous resolution operation while tracking its dependency path.
+    /// Runs a custom-actor provider while tracking its dependency path.
     ///
     /// - Parameters:
-    ///   - key: The key of the binding being resolved.
-    ///   - context: The identity of the container or scope performing the resolution.
-    ///   - source: The binding's registration location, when available.
-    ///   - resolve: The asynchronous resolution operation to execute.
+    ///   - entry: The binding being resolved.
+    ///   - parent: The path of the resolution that needs the binding, or `nil` for the outermost one.
+    ///   - resolve: The provider to run.
     /// - Returns: The result of `resolve`.
-    /// - Throws: A circular-dependency error or an error from `resolve`.
-    package func withAsyncResolution<Result>(
-        of key: BindingKey, context: OwnerIdentity,
-        source: SkeinSourceLocation? = nil,
+    /// - Throws: An error from `resolve`.
+    package static func withAsyncResolution<Result>(
+        of entry: ResolutionTraceEntry, parent: ResolutionTrace?,
         _ resolve: () async throws -> Result
     ) async throws -> Result {
-        let trace = ResolutionContext.trace
-        if let cycle = trace?.cycle(resolving: key, in: context) {
-            throw SkeinError.circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
+        let trace = ResolutionTrace(entry: entry, parent: parent, thread: nil)
+        defer { trace.finish() }
+        return try await ResolutionContext.$trace.withValue(trace) { try await resolve() }
+    }
+
+    /// Verifies that a binding is not already being resolved by an enclosing provider.
+    ///
+    /// - Parameters:
+    ///   - key: The key of the binding about to be resolved.
+    ///   - context: The identity of the container or scope about to resolve it.
+    /// - Throws: ``SkeinError/circularDependency(path:)`` with the bindings along the cycle.
+    package func checkForCycle(resolving key: BindingKey, in context: OwnerIdentity) throws(SkeinError) {
+        if let cycle = ResolutionContext.trace?.cycle(resolving: key, in: context) {
+            throw .circularDependency(path: (cycle.map(\.key) + [key]).map(\.description))
         }
-        let entry = ResolutionTraceEntry(key: key, context: context, source: source)
-        return try await ResolutionContext.$trace.withValue(ResolutionTrace(entry: entry, parent: trace)) { try await resolve() }
     }
 
     /// Records a wait on an in-flight asynchronous creation.
@@ -865,7 +874,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     /// - Returns: The recorded wait edge, or `nil` when no asynchronous creation is active.
     /// - Throws: A circular-dependency error when adding the wait would create a cycle.
     package func beginAsyncWait(on target: AsyncCreationIdentity) throws -> AsyncWaitEdge? {
-        guard let source = AsyncCreationContext.current else {
+        guard let source = ResolutionContext.trace?.creation else {
             return nil
         }
         return try lock.withLock {

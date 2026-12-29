@@ -1,33 +1,64 @@
-/// An immutable path of the bindings being resolved, stored innermost first.
+import Foundation
+
+/// The path of the bindings being resolved, stored innermost first.
 ///
 /// Entering a nested resolution allocates one node that shares the enclosing path, so nested
-/// resolution no longer copies the whole path at every level.
-package final class ResolutionTrace: Sendable {
+/// resolution does not copy the whole path at every level.
+///
+/// The path is task-local, so a `Task {}` started by a provider inherits it and can keep it after the
+/// provider has returned. Each node therefore knows whether its provider still encloses the running
+/// code. Nodes that do not are left out of the path; one further out may still enclose the code, such
+/// as a custom-actor provider that called a finished factory and awaits the task the factory started.
+///
+/// - A synchronous provider encloses only code on its own thread, because it cannot wait for a task.
+/// - A custom-actor provider encloses every task that inherited its path until it returns. Skein
+///   cannot tell whether the provider awaits such a task, and assuming that it does reports a cycle
+///   instead of waiting forever.
+///
+/// `@unchecked Sendable` is required because the provider's task finishes the node while tasks that
+/// inherited it read it. `isFinished` is guarded by `lock` for a custom-actor provider. For a synchronous
+/// one it is only used on the provider's own thread. Everything else is immutable.
+/// `ProviderStartedTaskTests` exercises these paths.
+package final class ResolutionTrace: @unchecked Sendable {
     /// The innermost binding being resolved.
     package let entry: ResolutionTraceEntry
 
     /// The path enclosing ``entry``, or `nil` for the outermost resolution.
-    package let parent: ResolutionTrace?
+    private let parent: ResolutionTrace?
+    /// The thread running a synchronous provider, or `nil` for a custom-actor provider.
+    private let thread: ThreadIdentity?
+    /// `nil` for a synchronous provider, which spares factory resolution an allocation.
+    private let lock: NSLock?
+    private var isFinished = false
 
     /// Creates a path that resolves `entry` inside `parent`.
     ///
     /// - Parameters:
     ///   - entry: The binding entering resolution.
     ///   - parent: The enclosing path, or `nil` for the outermost resolution.
-    package init(entry: ResolutionTraceEntry, parent: ResolutionTrace?) {
+    ///   - thread: The thread running the binding's synchronous provider, or `nil` for a custom-actor provider.
+    package init(entry: ResolutionTraceEntry, parent: ResolutionTrace?, thread: ThreadIdentity?) {
         self.entry = entry
         self.parent = parent
+        self.thread = thread
+        lock = thread == nil ? NSLock() : nil
     }
 
-    /// The entries of the path, outermost first.
+    /// Records that the provider has returned or thrown.
+    package func finish() {
+        lock?.lock()
+        isFinished = true
+        lock?.unlock()
+    }
+
+    /// The entries of the path that encloses the running code, outermost first.
     package var entries: [ResolutionTraceEntry] {
-        var result: [ResolutionTraceEntry] = []
-        var node: ResolutionTrace? = self
-        while let current = node {
-            result.append(current.entry)
-            node = current.parent
-        }
-        return result.reversed()
+        enclosing.reversed().map(\.entry)
+    }
+
+    /// The custom-actor creation whose provider encloses the running code, if any.
+    package var creation: AsyncCreationIdentity? {
+        enclosing.lazy.compactMap(\.entry.creation).first
     }
 
     /// Finds the part of the path that would repeat if `key` were resolved again in `context`.
@@ -38,13 +69,29 @@ package final class ResolutionTrace: Sendable {
     /// - Returns: The entries from the frame already resolving `key` in `context` through the
     ///   innermost frame, outermost first, or `nil` when resolving `key` would not form a cycle.
     package func cycle(resolving key: BindingKey, in context: OwnerIdentity) -> [ResolutionTraceEntry]? {
-        var node: ResolutionTrace? = self
-        while let current = node {
-            if current.entry.context == context, current.entry.key == key {
-                return Array(entries.drop { $0.context != context || $0.key != key })
+        var path: [ResolutionTraceEntry] = []
+        for node in enclosing {
+            path.append(node.entry)
+            if node.entry.context == context, node.entry.key == key {
+                return path.reversed()
             }
-            node = current.parent
         }
         return nil
+    }
+
+    /// The nodes whose providers enclose the running code, innermost first.
+    private var enclosing: some Sequence<ResolutionTrace> {
+        sequence(first: self, next: \.parent).lazy.filter(\.enclosesCurrentExecution)
+    }
+
+    private var enclosesCurrentExecution: Bool {
+        if let thread {
+            // Read only on the thread that writes it. If the system gave the identity of an exited
+            // thread to this one, that thread's last write happened before this one started.
+            return thread == .current && !isFinished
+        }
+        lock?.lock()
+        defer { lock?.unlock() }
+        return !isFinished
     }
 }

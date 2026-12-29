@@ -8,4 +8,7 @@ package struct ResolutionTraceEntry: @unchecked Sendable {
 
     /// The source location where the binding was registered, when available.
     package let source: SkeinSourceLocation?
+
+    /// The shared custom-actor creation running the binding's provider, or `nil` for any other resolution.
+    package var creation: AsyncCreationIdentity?
 }

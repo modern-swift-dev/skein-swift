@@ -23,24 +23,11 @@ package final class SynchronousCreationGate: @unchecked Sendable {
         let key: BindingKey
     }
 
-    /// The identity of a thread, stable while the thread runs a synchronous creation.
-    private struct ThreadID: Hashable {
-        let rawValue: UInt
-
-        static var current: Self {
-            #if canImport(Darwin)
-                Self(rawValue: UInt(bitPattern: pthread_self()))
-            #else
-                Self(rawValue: UInt(pthread_self()))
-            #endif
-        }
-    }
-
     private let condition = NSCondition()
     /// The thread creating each claimed binding.
-    private var owners: [Slot: ThreadID] = [:]
+    private var owners: [Slot: ThreadIdentity] = [:]
     /// The binding each blocked thread waits for.
-    private var waiting: [ThreadID: Slot] = [:]
+    private var waiting: [ThreadIdentity: Slot] = [:]
     /// The number of claims held in each application or scope.
     private var activeCreations: [OwnerIdentity: Int] = [:]
     private var idleWaiters: [OwnerIdentity: [CheckedContinuation<Void, Never>]] = [:]
@@ -90,7 +77,7 @@ package final class SynchronousCreationGate: @unchecked Sendable {
     }
 
     private func claim(_ slot: Slot) throws {
-        let thread = ThreadID.current
+        let thread = ThreadIdentity.current
         condition.lock()
         defer { condition.unlock() }
         while let owner = owners[slot] {
@@ -126,7 +113,7 @@ package final class SynchronousCreationGate: @unchecked Sendable {
     ///
     /// - Returns: The bindings along the chain, starting with `slot`, when it leads back to `thread`;
     ///   otherwise `nil`.
-    private func waitCycle(from slot: Slot, owner: ThreadID, to thread: ThreadID) -> [Slot]? {
+    private func waitCycle(from slot: Slot, owner: ThreadIdentity, to thread: ThreadIdentity) -> [Slot]? {
         var path = [slot]
         var current = owner
         while current != thread {
