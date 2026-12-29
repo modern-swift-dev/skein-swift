@@ -1057,9 +1057,6 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             )
         }
         let identity = ValidationNodeIdentity(key: key, lifetime: binding.lifetime)
-        if active.contains(identity) {
-            throw GraphValidationError.circularDependency(path: path.map(\.description))
-        }
         if let parent {
             if parent.lifetime.isRoot, case let .scoped(_, scope) = binding.lifetime {
                 throw GraphValidationError.rootDependsOnScopedBinding(path: path.map(\.description), scope: scope)
@@ -1075,6 +1072,11 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
                     dependency: binding.isolation.description
                 )
             }
+        }
+        // An illegal dependency that closes a loop is reported as illegal, because that is what
+        // resolution meets, whichever binding of the loop is the root.
+        if active.contains(identity) {
+            throw GraphValidationError.circularDependency(path: path.map(\.description))
         }
         // Every incoming edge must pass lifetime and isolation checks, even when
         // another root has already validated this binding's dependency graph.

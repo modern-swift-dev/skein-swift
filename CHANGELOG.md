@@ -31,6 +31,7 @@
 - An assisted factory written with a trailing closure that ignores its resolver, such as `factory(Page.self, arguments: Int.self) { _, id in Page(id) }`, is registered as a provider. Swift previously chose the `using:` form, and resolution failed with a missing binding for `Any.Type`.
 - A duplicate registration in a module passed to `overriding(_:)` is reported with its own type and source locations. The error previously blamed a valid override.
 - A scope kind passed as a superclass metatype means that superclass everywhere. Registration and scope creation previously used the metatype's value while resolution used its static type, so a seed could be accepted and then never found, or a valid one rejected.
+- Startup validation reports a dependency that breaks a lifetime or isolation rule as such, even when it is also part of a loop. It previously reported `circularDependency` or the real fault depending on which binding was the root.
 
 ## 1.2.0 (2026-12-24)
 
