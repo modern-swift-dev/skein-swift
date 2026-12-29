@@ -23,6 +23,7 @@
 - Closing an application waits for the factory providers still running, and cancels custom-actor ones, before disposing of anything they may use. Their callers get `SkeinError.applicationClosed`. A synchronous factory could previously return a service whose dependencies were already disposed. Closing also cancels custom-actor creations in every scope at once, instead of when each scope's turn comes.
 - Every `stopSkeinAndClose()` call waits until disposal has finished. A second concurrent call, or one after `stopSkein()` cancelled a validated startup, previously returned while disposers were still running.
 - Disposers run to completion when the task that closes the application or scope is cancelled, and when a validated startup is cancelled or stopped. They previously inherited that cancellation, so a disposer that flushed a file or called a server was cut short.
+- Closing releases MainActor services on the main actor, with or without a disposer. The `deinit` of a service whose last reference was Skein's previously ran on another thread, where `MainActor.assumeIsolated` crashes.
 
 ## 1.2.0 (2026-12-24)
 

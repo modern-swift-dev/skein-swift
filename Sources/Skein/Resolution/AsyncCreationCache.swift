@@ -20,12 +20,20 @@ package final class AsyncCreationCache: @unchecked Sendable {
         let task: Task<UncheckedProviderValue, Error>
         /// Delivers the creation's result to waiters, which can stop waiting when cancelled.
         let result: SharedCreationResult<UncheckedProviderValue>
-        let disposer: BindingDisposer?
+        let binding: Binding
     }
 
     private enum State {
         case inFlight(InFlight)
         case resolved(Container.CachedInstance)
+    }
+
+    /// What a caller found or started: a service read under the lock, or a creation to wait for.
+    private enum Selection {
+        case service(UncheckedProviderValue)
+        case joined(InFlight)
+        /// A creation this caller started, with the wait recorded for it.
+        case started(InFlight, WaitGraph.Wait)
     }
 
     private let lock: NSRecursiveLock
@@ -76,12 +84,12 @@ package final class AsyncCreationCache: @unchecked Sendable {
     ) async throws -> Any {
         // Cached values cannot introduce a creation cycle. Check before extending
         // the task-local trace, which may outlive the provider in a child task.
-        if let cached = try lock.withLock({ () throws -> Container.CachedInstance? in
+        if let cached = try lock.withLock({ () throws -> UncheckedProviderValue? in
             try ensureActive()
             guard case let .resolved(cached) = states[key] else {
                 return nil
             }
-            return cached
+            return UncheckedProviderValue(value: cached.value)
         }) {
             return cached.value
         }
@@ -89,35 +97,40 @@ package final class AsyncCreationCache: @unchecked Sendable {
         try Task.checkCancellation()
         try container.checkForCycle(resolving: key, in: context)
         let trace = ResolutionContext.trace
-        let selected: State = try lock.withLock {
+        let selected: Selection = try lock.withLock {
             try ensureActive()
-            if let existing = states[key] {
-                return existing
+            switch states[key] {
+                case let .resolved(cached): return .service(UncheckedProviderValue(value: cached.value))
+                case let .inFlight(inFlight): return .joined(inFlight)
+                case nil: break
             }
-            let inFlight = startCreation(
+            let (inFlight, wait) = startCreation(
                 key: key, context: context, binding: binding, trace: trace,
                 completed: completed, provider: provider
             )
             states[key] = .inFlight(inFlight)
-            return .inFlight(inFlight)
+            return .started(inFlight, wait)
         }
+        let inFlight: InFlight
+        let wait: WaitGraph.Wait
         switch selected {
-            case let .resolved(cached):
-                return cached.value
-            case let .inFlight(inFlight):
-                let wait: WaitGraph.Wait
+            case let .service(service):
+                return service.value
+            case let .started(started, recorded):
+                (inFlight, wait) = (started, recorded)
+            case let .joined(joined):
+                inFlight = joined
                 do throws(WaitCycle) {
-                    wait = try WaitGraph.shared.begin(waitingFor: .creation(inFlight.identity))
+                    wait = try WaitGraph.shared.begin(waitingFor: .creation(joined.identity))
                 } catch {
                     throw SkeinError.circularDependency(path: error.path.map(\.description))
                 }
-                defer { WaitGraph.shared.end(wait) }
-                let outcome = try await inFlight.result.value()
-                // A creation that finished, or was cancelled, after the owner began closing
-                // reports the closure.
-                try lock.withLock { try ensureActive() }
-                return try outcome.get().value
         }
+        defer { WaitGraph.shared.end(wait) }
+        let outcome = try await inFlight.result.value()
+        // A creation that finished, or was cancelled, after the owner began closing reports the closure.
+        try lock.withLock { try ensureActive() }
+        return try outcome.get().value
     }
 
     /// Runs a factory provider in a task of its own, so that closing the owner can cancel and await it.
@@ -199,11 +212,12 @@ package final class AsyncCreationCache: @unchecked Sendable {
         trace: ResolutionTrace?,
         completed: CompletedInstances,
         provider: @escaping @Sendable () async throws -> Any
-    ) -> InFlight {
+    ) -> (InFlight, WaitGraph.Wait) {
         let token = UUID()
         let identity = AsyncCreationIdentity(context: context, token: token, key: key)
         let result = SharedCreationResult<UncheckedProviderValue>()
         let entry = ResolutionTraceEntry(key: key, context: context, source: binding.source, creation: identity)
+        let wait = WaitGraph.shared.begin(waitingForNew: .creation(identity))
         // Closing the owner waits for this creation.
         let link = WaitGraph.shared.link(.closing(context), to: .creation(identity))
         let task = Task.detached { [self] in
@@ -226,7 +240,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
                 throw error
             }
         }
-        return InFlight(identity: identity, task: task, result: result, disposer: binding.disposer)
+        return (InFlight(identity: identity, task: task, result: result, binding: binding), wait)
     }
 
     private func recordSuccess(
@@ -239,7 +253,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
             guard case let .inFlight(current) = states[key], current.identity.token == token else {
                 return
             }
-            let cached = Container.CachedInstance(value: value.value, disposer: current.disposer)
+            let cached = Container.CachedInstance(value: value.value, binding: current.binding)
             states[key] = .resolved(cached)
             completed.append(cached)
         }

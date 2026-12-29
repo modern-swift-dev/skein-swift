@@ -45,16 +45,16 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
     ///   - identity: The identity of the scope.
     ///   - seededKey: The binding key associated with the seeded service.
     ///   - seededValue: The service instance placed in the scope cache.
-    ///   - seededDisposer: The disposer to invoke for the seeded service when the scope closes.
+    ///   - seededBinding: The scoped binding the seeded service stands for, whose disposer runs when the scope closes.
     package convenience init(
         container: Container,
         identity: ScopeIdentity,
         seededKey: BindingKey,
         seededValue: some Sendable,
-        seededDisposer: BindingDisposer?
+        seededBinding: Binding
     ) {
         self.init(container: container, identity: identity)
-        let cached = Container.CachedInstance(value: seededValue, disposer: seededDisposer)
+        let cached = Container.CachedInstance(value: seededValue, binding: seededBinding)
         instances[seededKey] = cached
         asyncInstances.seed(cached, for: seededKey)
         completedInstances.append(cached)
@@ -215,19 +215,19 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
         key: BindingKey, binding: Binding, provider: () throws -> Any
     ) throws -> Any {
         if let cached = try cachedInstance(for: key) {
-            return cached.value
+            return cached
         }
         return try container.withResolution(of: key, context: owner, source: binding.source) {
             try container.synchronousCreations.withExclusiveCreation(of: key, in: owner) {
                 // Checked again: another thread may have created the service, or closing may have
                 // begun, while this one waited for the claim.
                 if let cached = try cachedInstance(for: key) {
-                    return cached.value
+                    return cached
                 }
                 let value = try provider()
                 // Cached even if closing began meanwhile: closing waits for this creation, then disposes it.
                 lock.withLock {
-                    let cached = Container.CachedInstance(value: value, disposer: binding.disposer)
+                    let cached = Container.CachedInstance(value: value, binding: binding)
                     instances[key] = cached
                     completedInstances.append(cached)
                 }
@@ -236,10 +236,10 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
         }
     }
 
-    private func cachedInstance(for key: BindingKey) throws -> Container.CachedInstance? {
+    private func cachedInstance(for key: BindingKey) throws -> Any? {
         try lock.withLock {
             try ensureActiveLocked()
-            return instances[key]
+            return instances[key]?.value
         }
     }
 
@@ -361,7 +361,7 @@ public final class SkeinScopeInstance<Kind: SkeinScope>: SendableServiceResolver
             return completedInstances.removeAll()
         }
         while let instance = completed.popLast() {
-            await dispose(instance.value, using: instance.disposer)
+            await instance.dispose()
         }
         lock.withLock { state = .closed }
         container.finishClosingScope(self)

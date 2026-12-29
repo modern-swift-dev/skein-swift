@@ -92,7 +92,7 @@ An application owns every scope it creates until that scope is closed. It keeps 
 
 ## Async disposal
 
-`single` and `scoped` accept MainActor asynchronous `onClose` callbacks. Their `nonisolated...` and `actor...` counterparts retain the selected isolation. `close()` is async, idempotent, and disposes successfully created values once in reverse creation order. The owning application or scope releases each cached reference after its disposal finishes, so disposed values need not remain in memory while later callbacks run. References retained by callers or other services still determine when a value is deallocated.
+`single` and `scoped` accept MainActor asynchronous `onClose` callbacks. Their `nonisolated...` and `actor...` counterparts retain the selected isolation. `close()` is async, idempotent, and disposes successfully created values once in reverse creation order. The owning application or scope releases each cached reference after its disposal finishes, so disposed values need not remain in memory while later callbacks run. References retained by callers or other services still determine when a value is deallocated. When Skein holds the last reference to a MainActor service, closing releases it on the main actor, so its `deinit` runs there. Other services are released wherever disposal happens to run.
 
 Disposal runs in a task of its own. Cancelling the task that called `close()` does not cancel the disposers, so they can finish asynchronous work such as writing a file, and the call still waits for them.
 

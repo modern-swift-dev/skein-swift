@@ -12,26 +12,54 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         case closed
     }
 
-    /// A resolved service and the disposer associated with its binding.
+    /// A created service and the binding that created it.
     ///
-    /// Access to the type-erased value must continue to respect the binding's isolation.
     /// A final class so that returning a cached service retains one reference instead of copying
-    /// the value existential and the disposer on every lookup. Its stored properties are immutable.
+    /// the value existential on every lookup.
+    ///
+    /// `@unchecked Sendable` is required because closing disposes of services on another thread. Read
+    /// `value` only under the owner's lock and while the owner is active: disposal replaces it, which
+    /// begins after closing. Access to the service itself must respect the binding's isolation.
     package final class CachedInstance: @unchecked Sendable {
-        /// The resolved service value.
-        package let value: Any
-
-        /// The disposer to invoke when the owning container or scope closes, if any.
-        package let disposer: BindingDisposer?
+        /// The created service, until ``dispose()`` releases it.
+        package private(set) var value: Any
+        private let binding: Binding
 
         /// Creates a cached instance.
         ///
         /// - Parameters:
-        ///   - value: The resolved service value.
-        ///   - disposer: The disposer to invoke when the owner closes, if any.
-        package init(value: Any, disposer: BindingDisposer?) {
+        ///   - value: The created service.
+        ///   - binding: The binding that created it.
+        package init(value: Any, binding: Binding) {
             self.value = value
-            self.disposer = disposer
+            self.binding = binding
+        }
+
+        /// Runs the binding's disposer, if any, then releases the service. Call it once.
+        ///
+        /// A main-actor service is released on the main actor, so its `deinit` runs there when this
+        /// was the last reference.
+        package func dispose() async {
+            if binding.isolation == .mainActor {
+                await disposeOnMainActor()
+            } else {
+                await runDisposer()
+                value = ()
+            }
+        }
+
+        @MainActor private func disposeOnMainActor() async {
+            await runDisposer()
+            value = ()
+        }
+
+        private nonisolated(nonsending) func runDisposer() async {
+            switch binding.disposer {
+                case let .mainActor(callback): await callback(UncheckedProviderValue(value: value))
+                case let .nonisolated(callback): await callback(UncheckedProviderValue(value: value))
+                case let .customActor(storage): await storage.invoke(UncheckedProviderValue(value: value))
+                case nil: break
+            }
         }
     }
 
@@ -573,19 +601,19 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             }
         }
         if let cached = try cachedSingle(in: entry) {
-            return cached.value
+            return cached
         }
         return try withResolution(of: key, context: owner, source: binding.source) {
             try synchronousCreations.withExclusiveCreation(of: key, in: owner) {
                 // Checked again: another thread may have created the service, or closing may have
                 // begun, while this one waited for the claim.
                 if let cached = try cachedSingle(in: entry) {
-                    return cached.value
+                    return cached
                 }
                 let value = try provider()
                 // Cached even if closing began meanwhile: closing waits for this creation, then disposes it.
                 lock.withLock {
-                    let cached = CachedInstance(value: value, disposer: binding.disposer)
+                    let cached = CachedInstance(value: value, binding: binding)
                     entry.single = cached
                     completedInstances.append(cached)
                 }
@@ -643,10 +671,10 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
         }
     }
 
-    private func cachedSingle(in entry: BindingEntry) throws -> CachedInstance? {
+    private func cachedSingle(in entry: BindingEntry) throws -> Any? {
         try lock.withLock {
             try ensureActive()
-            return entry.single
+            return entry.single?.value
         }
     }
 
@@ -735,7 +763,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             identity: identity,
             seededKey: key,
             seededValue: service,
-            seededDisposer: binding.disposer
+            seededBinding: binding
         )
         scopes[identity] = RegisteredScope(
             scope: scope, order: nextScopeOrder,
@@ -878,7 +906,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             return completedInstances.removeAll()
         }
         while let instance = completed.popLast() {
-            await dispose(instance.value, using: instance.disposer)
+            await instance.dispose()
         }
         lock.withLock {
             scopes.removeAll()
@@ -1175,20 +1203,5 @@ private extension BindingIsolation {
             case .nonisolated: "nonisolated"
             case let .customActor(_, name): name
         }
-    }
-}
-
-/// Disposes a resolved service using its binding's disposer.
-///
-/// - Parameters:
-///   - value: The resolved service to dispose.
-///   - disposer: The disposer to invoke, or `nil` when no disposal is required.
-package func dispose(_ value: Any, using disposer: BindingDisposer?) async {
-    let boxed = UncheckedProviderValue(value: value)
-    switch disposer {
-        case let .mainActor(callback): await callback(boxed)
-        case let .nonisolated(callback): await callback(boxed)
-        case let .customActor(storage): await storage.invoke(boxed)
-        case nil: break
     }
 }
