@@ -43,6 +43,15 @@ let presenter: UserPresenter = try application.get(arguments: UserID(value: "42"
 
 A subclass value passed through a base-class variable selects the factory registered for that base class. Optional arguments retain their optional type, including when the value is `nil`.
 
+Name the argument type with `as:` when the factory is registered for a protocol. Swift 6 passes an `any Session` value to a generic function as its concrete type, so without `as:` the lookup misses the factory registered for `any Session`, or finds one registered for the concrete type:
+
+```swift
+let session: any Session = LiveSession()
+let presenter = try application.get(SessionPresenter.self, arguments: session, as: (any Session).self)
+```
+
+`nonisolatedGet`, `actorGet`, scopes, and the global functions accept `as:` too. When no factory matches, the `SkeinResolutionError` lists the argument types that are registered in `registeredArgumentTypes`; the last frame of its `path` has the requested one.
+
 The unprefixed factory and resolution APIs are MainActor-isolated. A closure-based assisted provider must spell `provider:` explicitly; a constructor-based assisted factory spells `using:`.
 
 Initializer references include parameters that have Swift default values. Skein therefore treats those parameters as constructor dependencies. When a default should remain in effect, pass a forwarding closure that omits it instead of passing the initializer directly.

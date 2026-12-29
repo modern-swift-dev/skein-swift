@@ -7,6 +7,13 @@ public struct SkeinResolutionError: Error, @unchecked Sendable {
     public let underlying: any Error
     /// The root-to-failure dependency path captured during resolution.
     public let path: [SkeinResolutionFrame]
+    /// The argument types this service has assisted bindings for, when no binding matched the request.
+    ///
+    /// Compare them with the requested ``SkeinResolutionFrame/argumentType`` in the last frame of
+    /// ``path``. When the binding was registered for a protocol, name that type with `as:`, as in
+    /// `get(_:arguments:as:qualifier:)`. Empty when the service and qualifier
+    /// have no assisted bindings, and for every other error.
+    public let registeredArgumentTypes: [String]
 
     /// Creates a resolution error that preserves its cause and dependency path.
     ///
@@ -14,7 +21,12 @@ public struct SkeinResolutionError: Error, @unchecked Sendable {
     ///   - underlying: The original provider or container error.
     ///   - path: The root-to-failure dependency path.
     public init(underlying: any Error, path: [SkeinResolutionFrame]) {
+        self.init(underlying: underlying, path: path, registeredArgumentTypes: [])
+    }
+
+    package init(underlying: any Error, path: [SkeinResolutionFrame], registeredArgumentTypes: [String]) {
         self.underlying = underlying
         self.path = path
+        self.registeredArgumentTypes = registeredArgumentTypes
     }
 }

@@ -1028,7 +1028,18 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             argumentType: key.argumentTypeName,
             registration: source
         )
-        return SkeinResolutionError(underlying: error, path: frames + [leaf])
+        return SkeinResolutionError(
+            underlying: error, path: frames + [leaf],
+            registeredArgumentTypes: error as? SkeinError == missing(key) ? registeredArgumentTypes(for: key) : []
+        )
+    }
+
+    /// The argument types of the assisted bindings with a key's service type and qualifier.
+    private func registeredArgumentTypes(for key: BindingKey) -> [String] {
+        entries.keys
+            .filter { $0.type == key.type && $0.qualifier == key.qualifier }
+            .compactMap(\.argumentTypeName)
+            .sorted()
     }
 
     private func validate(

@@ -96,6 +96,36 @@
         }
 
         @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *)
+        @MainActor func testNamedArgumentTypeSelectsTheProtocolBinding() throws {
+            let application = try SkeinApplication {
+                module {
+                    factory(CounterModel.self, arguments: (any Seed).self, provider: { _, seed in CounterModel(value: seed.value) })
+                    factory(CounterModel.self, arguments: LiveSeed.self, provider: { _, _ in CounterModel(value: -1) })
+                }
+            }
+            let seed: any Seed = LiveSeed(value: 4)
+            let fromApplication = Recorder()
+            let fromScope = Recorder()
+            let host = TestViewHost(
+                rootView: VStack {
+                    ProbeView(recorder: fromApplication, state: .resolving(arguments: seed, as: (any Seed).self))
+                    ProbeView(recorder: fromScope, state: .resolving(in: SeedScope.self, arguments: seed, as: (any Seed).self))
+                        .skeinScope(SeedScope.self, id: 1)
+                }
+                .skeinApplication(application)
+            )
+            defer { host.close() }
+            host.layout()
+
+            XCTAssertEqual(fromApplication.lastValue, 4)
+            XCTAssertEqual(fromScope.lastValue, 4)
+        }
+
+        private protocol Seed: Sendable { var value: Int { get } }
+        private struct LiveSeed: Seed { let value: Int }
+        private enum SeedScope: SkeinScope {}
+
+        @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *)
         @MainActor func testExplicitInstanceNeedsNoApplication() {
             let model = CounterModel(value: 9)
             let recorder = Recorder()

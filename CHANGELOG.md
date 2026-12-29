@@ -10,6 +10,8 @@
 ### Additions
 
 - The MainActor registration functions have overloads for `Sendable` services, and the MainActor resolution functions have overloads for `Sendable` services or arguments. Swift selects them automatically; existing calls compile unchanged.
+- `get`, `nonisolatedGet`, `actorGet` and the SkeinSwiftUI `resolving` functions accept `as:` to name the type of assisted arguments, for example `get(Presenter.self, arguments: session, as: (any Session).self)`. In Swift 6 mode, an `any Session` value alone selects the binding for its concrete type.
+- `SkeinResolutionError.registeredArgumentTypes` lists the argument types a service has assisted bindings for when none matches the request.
 
 ### Fixes
 

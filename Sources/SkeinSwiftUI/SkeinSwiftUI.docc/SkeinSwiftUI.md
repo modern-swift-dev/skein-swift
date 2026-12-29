@@ -36,7 +36,7 @@ let application = try! SkeinApplication {
 AccountView().skeinApplication(application)
 ```
 
-`SkeinStateObject.resolving(arguments:qualifier:)` supports assisted factories. `.instance(model)` works without an environment application and preserves identity. The wrapper retains either the object or failure; its projected value is `Result<Model, Error>?`.
+`SkeinStateObject.resolving(arguments:qualifier:)` supports assisted factories. When a factory is registered for a protocol, name it: `.resolving(arguments: session, as: (any Session).self)`. `.instance(model)` works without an environment application and preserves identity. The wrapper retains either the object or failure; its projected value is `Result<Model, Error>?`.
 
 ## Observation models
 
