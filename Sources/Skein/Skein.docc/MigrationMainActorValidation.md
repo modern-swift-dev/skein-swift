@@ -42,5 +42,5 @@ The startup report retains opaque closure bindings as diagnostics. Eager singlet
 - List modules directly in application builders; arrays, optionals, branches, and loops compose naturally.
 - Use `instance(value)` for supplied configuration values.
 - Use `using:` for constructor injection at any arity and for assisted constructors whose runtime argument is first.
-- Spell closure-based assisted registrations with `provider:` to distinguish them from constructor packs.
+- Write closure-based assisted registrations with `provider:` or a trailing closure, and constructors with `using:`.
 - Use `SkeinStateObject.resolving(...)` or `.instance(model)` in SwiftUI.

@@ -48,6 +48,9 @@
 
 /// Registers an assisted main-actor factory constructed from resolved dependencies.
 ///
+/// Label the constructor with `using:`. An unlabelled trailing closure that could also be a provider,
+/// which receives a resolver and the arguments, is registered as a provider.
+///
 /// - Parameters:
 ///   - type: The service type to register.
 ///   - arguments: The assisted argument type required for resolution.
@@ -56,11 +59,14 @@
 ///   - line: The source line containing the registration.
 ///   - constructor: The main-actor constructor receiving assisted arguments followed by dependencies.
 /// - Returns: An assisted factory binding with structural dependency metadata.
+@_disfavoredOverload
 @MainActor public func factory<Service, Arguments, each Dependency>(
     _ type: Service.Type, arguments: Arguments.Type,
     qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (Arguments, repeat each Dependency) throws -> Service
 ) -> Binding {
+    // Disfavoured because a trailing closure that ignores its resolver fits a provider and a constructor.
+    // Swift would read it as a constructor with a dependency of type `Any`, which only fails when resolved.
     var edges: [BindingDependency] = []
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
@@ -120,6 +126,9 @@ public func nonisolatedFactory<Service: Sendable, each Dependency: Sendable>(
 
 /// Registers an assisted sendable nonisolated factory constructed from dependencies.
 ///
+/// Label the constructor with `using:`. An unlabelled trailing closure that could also be a provider,
+/// which receives a resolver and the arguments, is registered as a provider.
+///
 /// - Parameters:
 ///   - type: The service type to register.
 ///   - arguments: The assisted argument type required for resolution.
@@ -128,11 +137,14 @@ public func nonisolatedFactory<Service: Sendable, each Dependency: Sendable>(
 ///   - line: The source line containing the registration.
 ///   - constructor: The sendable constructor receiving assisted arguments followed by dependencies.
 /// - Returns: An assisted factory binding with structural dependency metadata.
+@_disfavoredOverload
 public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, arguments: Arguments.Type,
     qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @Sendable (Arguments, repeat each Dependency) throws -> Service
 ) -> Binding {
+    // Disfavoured because a trailing closure that ignores its resolver fits a provider and a constructor.
+    // Swift would read it as a constructor with a dependency of type `Any`, which only fails when resolved.
     var edges: [BindingDependency] = []
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
@@ -208,6 +220,9 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 
 /// Registers an assisted custom-actor factory constructed from resolved dependencies.
 ///
+/// Label the constructor with `using:`. An unlabelled trailing closure that could also be a provider,
+/// which receives a resolver and the arguments, is registered as a provider.
+///
 /// - Parameters:
 ///   - type: The service type to register.
 ///   - arguments: The assisted argument type required for resolution.
@@ -217,11 +232,14 @@ public func nonisolatedFactory<Service: Sendable, Arguments: Sendable, each Depe
 ///   - line: The source line containing the registration.
 ///   - constructor: The actor-isolated constructor receiving arguments followed by dependencies.
 /// - Returns: An assisted factory binding with structural dependency metadata.
+@_disfavoredOverload
 @available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *) public func actorFactory<Service: Sendable, Arguments: Sendable, each Dependency: Sendable>(
     _ type: Service.Type, arguments: Arguments.Type, isolatedTo: (some GlobalActor).Type,
     qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @isolated(any) @Sendable (Arguments, repeat each Dependency) async throws -> Service
 ) -> Binding {
+    // Disfavoured because a trailing closure that ignores its resolver fits a provider and a constructor.
+    // Swift would read it as a constructor with a dependency of type `Any`, which only fails when resolved.
     var edges: [BindingDependency] = []
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))

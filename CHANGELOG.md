@@ -26,6 +26,7 @@
 - Every `stopSkeinAndClose()` call waits until disposal has finished. A second concurrent call, or one after `stopSkein()` cancelled a validated startup, previously returned while disposers were still running.
 - Disposers run to completion when the task that closes the application or scope is cancelled, and when a validated startup is cancelled or stopped. They previously inherited that cancellation, so a disposer that flushed a file or called a server was cut short.
 - Closing releases MainActor services on the main actor, with or without a disposer. The `deinit` of a service whose last reference was Skein's previously ran on another thread, where `MainActor.assumeIsolated` crashes.
+- An assisted factory written with a trailing closure that ignores its resolver, such as `factory(Page.self, arguments: Int.self) { _, id in Page(id) }`, is registered as a provider. Swift previously chose the `using:` form, and resolution failed with a missing binding for `Any.Type`.
 
 ## 1.2.0 (2026-12-24)
 

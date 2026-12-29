@@ -52,7 +52,7 @@ let presenter = try application.get(SessionPresenter.self, arguments: session, a
 
 `nonisolatedGet`, `actorGet`, scopes, and the global functions accept `as:` too. When no factory matches, the `SkeinResolutionError` lists the argument types that are registered in `registeredArgumentTypes`; the last frame of its `path` has the requested one.
 
-The unprefixed factory and resolution APIs are MainActor-isolated. A closure-based assisted provider must spell `provider:` explicitly; a constructor-based assisted factory spells `using:`.
+The unprefixed factory and resolution APIs are MainActor-isolated. An assisted provider is a closure that takes the resolver first and the arguments second, labelled `provider:` or written as a trailing closure. A constructor-based assisted factory spells `using:`.
 
 Initializer references include parameters that have Swift default values. Skein therefore treats those parameters as constructor dependencies. When a default should remain in effect, pass a forwarding closure that omits it instead of passing the initializer directly.
 

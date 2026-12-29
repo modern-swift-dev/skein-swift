@@ -57,6 +57,9 @@
 /// Swift selects this overload when the service type is `Sendable`. Only services registered this way
 /// can be requested as `Sendable`, for example through `actorGet`.
 ///
+/// Label the constructor with `using:`. An unlabelled trailing closure that could also be a provider,
+/// which receives a resolver and the arguments, is registered as a provider.
+///
 /// - Parameters:
 ///   - type: The service type to register.
 ///   - arguments: The assisted argument type required for resolution.
@@ -65,11 +68,14 @@
 ///   - line: The source line containing the registration.
 ///   - constructor: The main-actor constructor receiving assisted arguments followed by dependencies.
 /// - Returns: An assisted factory binding with structural dependency metadata.
+@_disfavoredOverload
 @MainActor public func factory<Service: Sendable, Arguments, each Dependency>(
     _ type: Service.Type, arguments: Arguments.Type,
     qualifier: any SkeinQualifier? = nil, fileID: String = #fileID, line: UInt = #line,
     using constructor: @escaping @MainActor (Arguments, repeat each Dependency) throws -> Service
 ) -> Binding {
+    // Disfavoured because a trailing closure that ignores its resolver fits a provider and a constructor.
+    // Swift would read it as a constructor with a dependency of type `Any`, which only fails when resolved.
     var edges: [BindingDependency] = []
     for dependency in repeat (each Dependency).self {
         edges.append(.init(dependency))
