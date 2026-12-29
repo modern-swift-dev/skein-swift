@@ -111,6 +111,24 @@ final class ReentrantCloseTests: XCTestCase {
         await application.close()
     }
 
+    func testClosedScopesAreForgotten() async throws {
+        let application = try await SkeinApplication { module { nonisolatedScoped(Session.self, Part.self) { _ in Part() } } }
+        let before = WaitGraph.shared.count
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for task in 0 ..< 4 {
+                group.addTask {
+                    for round in 0 ..< 2000 {
+                        try await application.createScope(Session.self, id: "\(task), \(round)").close()
+                    }
+                }
+            }
+            try await group.waitForAll()
+        }
+        // Every scope the application still tracks has a recorded wait.
+        XCTAssertEqual(WaitGraph.shared.count, before)
+        await application.close()
+    }
+
     func testProviderCanCloseAnApplicationWhoseDisposerWaitsForIt() async throws {
         let probe = Probe()
         let entered = LifecycleTestGate()

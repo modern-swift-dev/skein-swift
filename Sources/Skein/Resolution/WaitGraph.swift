@@ -25,6 +25,11 @@ package final class WaitGraph: @unchecked Sendable {
     private var targets: [WaitNode: [UInt64: WaitNode]] = [:]
     private var nextID: UInt64 = 0
 
+    /// The number of recorded waits. Tests use it to find records left behind.
+    package var count: Int {
+        lock.withLock { targets.values.reduce(0) { $0 + $1.count } }
+    }
+
     /// Records that the running code is about to wait for `target`.
     ///
     /// The work that encloses the running code cannot finish during the wait, so it waits too.

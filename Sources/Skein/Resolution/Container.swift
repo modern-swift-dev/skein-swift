@@ -602,6 +602,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
     ) async throws -> Any {
         guard case .single = binding.lifetime else {
             try lock.withLock { try ensureActive() }
+            try Task.checkCancellation()
             try checkForCycle(resolving: key, in: owner)
             let entry = ResolutionTraceEntry(key: key, context: owner, source: binding.source)
             let value = try await Self.withAsyncResolution(of: entry, parent: ResolutionContext.trace, provider)

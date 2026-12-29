@@ -50,7 +50,7 @@ package final class AsyncCreationCache: @unchecked Sendable {
     /// Returns the cached service for a binding, creating it once when it is not cached yet.
     ///
     /// A caller cancelled while waiting throws `CancellationError` at once; the shared creation keeps
-    /// running for the other waiters.
+    /// running for the other waiters. A caller that is already cancelled does not start a creation.
     ///
     /// - Parameters:
     ///   - key: The key of the binding being resolved.
@@ -83,6 +83,8 @@ package final class AsyncCreationCache: @unchecked Sendable {
         }) {
             return cached.value
         }
+        // A cancelled caller would not wait for the service, so it must not start creating it.
+        try Task.checkCancellation()
         try container.checkForCycle(resolving: key, in: context)
         let trace = ResolutionContext.trace
         let selected: State = try lock.withLock {
