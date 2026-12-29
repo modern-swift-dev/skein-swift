@@ -6,6 +6,7 @@
 
 - A MainActor service declared under a type that is not `Sendable` can no longer be requested as `Sendable`. `any P` and `any P & Sendable` are the same type at run time, so `actorGet((any P & Sendable).self)` used to return a service registered as `any P`, which could then be used off the main actor. It now fails with `SkeinError.bindingIsolationMismatch`, as do `get(_:)` and `get(qualifier:)`. Startup validation reports custom-actor constructors with such a dependency. Code that starts to fail should register the service as `(any P & Sendable).self`. A generic helper that registers protocol types or generic types needs a `Sendable` constraint on its service type; one that registers concrete types is unaffected.
 - `get(_:arguments:)` no longer passes arguments that are not `Sendable` to a nonisolated factory registered with the `Sendable` form of the same protocol type. It fails with `SkeinError.bindingIsolationMismatch`.
+- A binding that replaces a declared root through `overriding(_:)` is now a root with the same policy, unless it declares its own. Previously the root silently disappeared: validation passed on a broken graph, and an eager root was no longer created at startup. Applications with such overlays may start failing on real graph errors.
 
 ### Additions
 
@@ -27,6 +28,7 @@
 - Disposers run to completion when the task that closes the application or scope is cancelled, and when a validated startup is cancelled or stopped. They previously inherited that cancellation, so a disposer that flushed a file or called a server was cut short.
 - Closing releases MainActor services on the main actor, with or without a disposer. The `deinit` of a service whose last reference was Skein's previously ran on another thread, where `MainActor.assumeIsolated` crashes.
 - An assisted factory written with a trailing closure that ignores its resolver, such as `factory(Page.self, arguments: Int.self) { _, id in Page(id) }`, is registered as a provider. Swift previously chose the `using:` form, and resolution failed with a missing binding for `Any.Type`.
+- A duplicate registration in a module passed to `overriding(_:)` is reported with its own type and source locations. The error previously blamed a valid override.
 
 ## 1.2.0 (2026-12-24)
 

@@ -65,3 +65,5 @@ let previewApplication = try SkeinApplication {
     production.overriding(preview)
 }
 ```
+
+A binding that replaces a declared root stays a root with the same policy: validation covers the replacement's dependencies, and an eager root is still created at startup. Declare `.root(...)` in the overlay to choose another policy.
