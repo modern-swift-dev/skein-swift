@@ -57,7 +57,7 @@ final class MainActorReleaseTests: XCTestCase {
                 scoped(Session.self, Second.self, provider: { _ in Second(releases) })
             }
         }
-        let scope = try await application.createScope(Session.self, id: 1)
+        let scope = try application.createScope(Session.self, id: 1)
         try await MainActor.run {
             _ = try scope.get(First.self)
             _ = try scope.get(Second.self)

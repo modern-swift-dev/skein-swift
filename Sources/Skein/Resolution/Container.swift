@@ -721,11 +721,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             throw .duplicateScope(scope: identity.typeName, id: identity.idDescription)
         }
         let scope = SkeinScopeInstance<Kind>(container: self, identity: identity)
-        scopes[identity] = RegisteredScope(
-            scope: scope, order: nextScopeOrder,
-            link: WaitGraph.shared.link(.closing(owner), to: .closing(scope.owner))
-        )
-        nextScopeOrder += 1
+        register(scope, as: identity)
         return scope
     }
 
@@ -755,7 +751,7 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             throw .duplicateScope(scope: identity.typeName, id: identity.idDescription)
         }
         let key = BindingKey(serviceType, qualifier: qualifier)
-        guard let binding = entries[key]?.scoped[ObjectIdentifier(type)] else {
+        guard let binding = entries[key]?.scoped[ObjectIdentifier(Kind.self)] else {
             throw missing(key)
         }
         let scope = SkeinScopeInstance<Kind>(
@@ -765,12 +761,17 @@ package final class Container: SendableServiceResolver, @unchecked Sendable {
             seededValue: service,
             seededBinding: binding
         )
+        register(scope, as: identity)
+        return scope
+    }
+
+    /// Keeps a new scope until it has closed. Call under ``lock``.
+    private func register(_ scope: any ScopeStorage, as identity: ScopeIdentity) {
         scopes[identity] = RegisteredScope(
             scope: scope, order: nextScopeOrder,
             link: WaitGraph.shared.link(.closing(owner), to: .closing(scope.owner))
         )
         nextScopeOrder += 1
-        return scope
     }
 
     /// Frees a scope's `(kind, ID)` slot because the scope has begun closing.

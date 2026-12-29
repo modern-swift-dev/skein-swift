@@ -28,7 +28,7 @@ final class DisposalCancellationTests: XCTestCase {
                 nonisolatedScoped(Session.self, Service.self, onClose: { await Self.flush($0, recorder) }, provider: { _ in Service() })
             }
         }
-        let scope = try await application.createScope(Session.self, id: 1)
+        let scope = try application.createScope(Session.self, id: 1)
         _ = try scope.nonisolatedGet(Service.self)
         try await Self.inCancelledTask { await scope.close() }
         await Self.assertFlushed(recorder)

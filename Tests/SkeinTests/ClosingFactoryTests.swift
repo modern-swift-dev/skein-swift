@@ -75,7 +75,7 @@ final class ClosingFactoryTests: XCTestCase {
                 }
             }
         }
-        let scope = try await application.createScope(Session.self, id: 1)
+        let scope = try application.createScope(Session.self, id: 1)
         let resolution = Task { _ = try await scope.actorGet(Service.self) }
         await entered.waitForArrivals(1)
         try await TimeLimit.run { await application.close() }
@@ -104,8 +104,8 @@ final class ClosingFactoryTests: XCTestCase {
             }
         }
         // Scopes close in reverse creation order, so the slow disposer runs before the other scope's turn.
-        let waiting = try await application.createScope(Session.self, id: "waiting")
-        let slow = try await application.createScope(Session.self, id: "slow")
+        let waiting = try application.createScope(Session.self, id: "waiting")
+        let slow = try application.createScope(Session.self, id: "slow")
         _ = try slow.nonisolatedGet(Dependency.self)
         let resolution = Task { _ = try await waiting.actorGet(Service.self) }
         await entered.waitForArrivals(1)

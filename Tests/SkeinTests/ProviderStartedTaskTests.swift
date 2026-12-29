@@ -41,7 +41,7 @@ final class ProviderStartedTaskTests: XCTestCase {
         for (name, makeBinding) in Self.bindings(get) {
             let starter = Starter()
             let application = try await SkeinApplication { module { makeBinding(starter) } }
-            let scope = try await application.createScope(Session.self, id: 1)
+            let scope = try application.createScope(Session.self, id: 1)
             try await get(scope)
             do {
                 try await starter.finish()

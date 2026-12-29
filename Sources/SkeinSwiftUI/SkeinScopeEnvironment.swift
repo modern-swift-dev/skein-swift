@@ -25,9 +25,9 @@
         ///   - entry: The state of the scope.
         ///   - kind: The scope kind the entry belongs to.
         /// - Returns: The updated environment.
-        func setting(_ entry: Entry, for kind: (some SkeinScope).Type) -> Self {
+        func setting<Kind: SkeinScope>(_ entry: Entry, for _: Kind.Type) -> Self {
             var copy = self
-            copy.entries[ObjectIdentifier(kind)] = entry
+            copy.entries[ObjectIdentifier(Kind.self)] = entry
             return copy
         }
 
@@ -39,7 +39,7 @@
         ///   the view, ``SkeinSwiftUIError/missingApplication`` when the scope is waiting for an
         ///   application, or ``SkeinSwiftUIError/scopeCreationFailed(scope:underlying:)``.
         func scope<Kind: SkeinScope>(_ kind: Kind.Type) throws -> SkeinScopeInstance<Kind> {
-            switch entries[ObjectIdentifier(kind)] {
+            switch entries[ObjectIdentifier(Kind.self)] {
                 case let .available(scope as SkeinScopeInstance<Kind>):
                     scope
                 case .pending:

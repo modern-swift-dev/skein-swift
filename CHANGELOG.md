@@ -13,6 +13,7 @@
 - The MainActor registration functions have overloads for `Sendable` services, and the MainActor resolution functions have overloads for `Sendable` services or arguments. Swift selects them automatically; existing calls compile unchanged.
 - `get`, `nonisolatedGet`, `actorGet` and the SkeinSwiftUI `resolving` functions accept `as:` to name the type of assisted arguments, for example `get(Presenter.self, arguments: session, as: (any Session).self)`. In Swift 6 mode, an `any Session` value alone selects the binding for its concrete type.
 - `SkeinResolutionError.registeredArgumentTypes` lists the argument types a service has assisted bindings for when none matches the request.
+- An empty scope can be created from any isolation, as a seeded one already could: `createScope(_:id:)` is no longer isolated to the main actor. Existing calls compile unchanged; an `await` that is no longer needed produces a warning.
 
 ### Fixes
 
@@ -29,6 +30,7 @@
 - Closing releases MainActor services on the main actor, with or without a disposer. The `deinit` of a service whose last reference was Skein's previously ran on another thread, where `MainActor.assumeIsolated` crashes.
 - An assisted factory written with a trailing closure that ignores its resolver, such as `factory(Page.self, arguments: Int.self) { _, id in Page(id) }`, is registered as a provider. Swift previously chose the `using:` form, and resolution failed with a missing binding for `Any.Type`.
 - A duplicate registration in a module passed to `overriding(_:)` is reported with its own type and source locations. The error previously blamed a valid override.
+- A scope kind passed as a superclass metatype means that superclass everywhere. Registration and scope creation previously used the metatype's value while resolution used its static type, so a seed could be accepted and then never found, or a valid one rejected.
 
 ## 1.2.0 (2026-12-24)
 

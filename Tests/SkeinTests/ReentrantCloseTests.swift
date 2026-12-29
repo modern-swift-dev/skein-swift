@@ -102,7 +102,7 @@ final class ReentrantCloseTests: XCTestCase {
             }
         }
         for round in 0 ..< rounds {
-            let scope = try await application.createScope(Session.self, id: round)
+            let scope = try application.createScope(Session.self, id: round)
             current.value = scope
             _ = try? await scope.actorGet(Service.self)
             await scope.close()
@@ -275,7 +275,7 @@ final class ReentrantCloseTests: XCTestCase {
                 nonisolatedScoped(Session.self, Earlier.self, onClose: { _ in probe.disposals.increment() }, provider: { _ in Earlier() })
             }
         }
-        let scope = try await application.createScope(Session.self, id: 1)
+        let scope = try application.createScope(Session.self, id: 1)
         probe.application.value = application
         probe.scope.value = scope
         _ = try scope.nonisolatedGet(Earlier.self)

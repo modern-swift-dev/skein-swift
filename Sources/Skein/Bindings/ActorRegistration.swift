@@ -156,7 +156,7 @@ private func customActorIdentity<Isolation: GlobalActor>(
     let identity = customActorIdentity(isolatedTo)
     return Binding(
         key: BindingKey(type, qualifier: qualifier),
-        lifetime: .scoped(type: ObjectIdentifier(scope), typeName: String(reflecting: scope)),
+        lifetime: .scoped(in: scope),
         isolation: .customActor(id: identity.id, name: identity.name),
         provider: .customActor(.init(
             expectedActorID: identity.id,

@@ -171,7 +171,7 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
         try await container.actorAssistedGet(type, arguments: arguments, qualifier: qualifier)
     }
 
-    /// Creates a main-actor scope instance owned by this application.
+    /// Creates a scope instance owned by this application.
     ///
     /// The application keeps a strong reference to the scope, and to the services it caches,
     /// until the scope is closed or the application closes. Close each scope when its work
@@ -180,12 +180,13 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
     /// created while the previous scope is still disposing.
     ///
     /// - Parameters:
-    ///   - type: The scope kind to create.
-    ///   - id: A stable identity for the scope instance.
+    ///   - type: The scope kind to create. Its static type counts, as it does for registrations.
+    ///   - id: A stable identity for the scope instance. IDs compare as `AnyHashable`, so `1` and
+    ///     `Int64(1)` are the same identity.
     /// - Returns: The newly created scope instance.
     /// - Throws: ``SkeinError/applicationClosed`` if the application is closing or closed, or
     ///   ``SkeinError/duplicateScope(scope:id:)`` if a scope with the same kind and identity is active.
-    @MainActor public func createScope<Kind: SkeinScope>(
+    public func createScope<Kind: SkeinScope>(
         _ type: Kind.Type,
         id: some Hashable & Sendable
     ) throws(SkeinError) -> SkeinScopeInstance<Kind> {
@@ -216,8 +217,9 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
     /// ```
     ///
     /// - Parameters:
-    ///   - type: The scope kind to create.
-    ///   - id: A stable identity for the scope instance.
+    ///   - type: The scope kind to create. Its static type counts, as it does for registrations.
+    ///   - id: A stable identity for the scope instance. IDs compare as `AnyHashable`, so `1` and
+    ///     `Int64(1)` are the same identity.
     ///   - service: The initial service value stored in the scope.
     ///   - serviceType: The service type of the scoped binding that receives the seed.
     ///   - qualifier: The qualifier of the scoped binding that receives the seed, or `nil`
@@ -250,8 +252,9 @@ public final class SkeinApplication: SendableServiceResolver, Sendable {
     /// created while the previous scope is still disposing.
     ///
     /// - Parameters:
-    ///   - type: The scope kind to create.
-    ///   - id: A stable identity for the scope instance.
+    ///   - type: The scope kind to create. Its static type counts, as it does for registrations.
+    ///   - id: A stable identity for the scope instance. IDs compare as `AnyHashable`, so `1` and
+    ///     `Int64(1)` are the same identity.
     ///   - service: The initial service value stored in the scope.
     /// - Returns: The newly created scope instance.
     /// - Throws: A Skein error if the application is closed, the scope identity

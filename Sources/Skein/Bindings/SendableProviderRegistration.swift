@@ -120,7 +120,7 @@
 ) -> Binding {
     Binding(
         key: BindingKey(type, qualifier: qualifier),
-        lifetime: .scoped(type: ObjectIdentifier(scope), typeName: String(reflecting: scope)),
+        lifetime: .scoped(in: scope),
         isolation: .mainActor,
         provider: .mainActor { try provider($0) },
         disposer: mainActorDisposer(onClose),

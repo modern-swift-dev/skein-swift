@@ -49,7 +49,7 @@ final class OwnerIdentityTests: XCTestCase {
                     released.value = nil
                     started.value = Task {
                         await gate.wait()
-                        let next = try await owner.value?.createScope(Session.self, id: 1)
+                        let next = try owner.value?.createScope(Session.self, id: 1)
                         _ = try next?.nonisolatedGet(Service.self)
                         await next?.close()
                     }
@@ -61,7 +61,7 @@ final class OwnerIdentityTests: XCTestCase {
             let gate = LifecycleTestGate()
             released.value = gate
             do {
-                let earlier = try await application.createScope(Session.self, id: 0)
+                let earlier = try application.createScope(Session.self, id: 0)
                 _ = try earlier.nonisolatedGet(Service.self)
                 await earlier.close()
             }
@@ -84,7 +84,7 @@ final class OwnerIdentityTests: XCTestCase {
                         gate.value = nil
                         started.value = Task {
                             await current.wait()
-                            let next = try await owner.value?.createScope(Session.self, id: 1)
+                            let next = try owner.value?.createScope(Session.self, id: 1)
                             _ = try next?.nonisolatedGet(Service.self)
                             await next?.close()
                         }
@@ -98,7 +98,7 @@ final class OwnerIdentityTests: XCTestCase {
             let current = LifecycleTestGate()
             gate.value = current
             do {
-                let earlier = try await application.createScope(Session.self, id: 0)
+                let earlier = try application.createScope(Session.self, id: 0)
                 _ = try earlier.nonisolatedGet(Service.self)
                 await earlier.close()
             }
@@ -155,7 +155,7 @@ final class OwnerIdentityTests: XCTestCase {
             }
         }
         owner.value = application
-        let created = try await application.createScope(Session.self, id: 1)
+        let created = try application.createScope(Session.self, id: 1)
         scope.value = created
         _ = try application.nonisolatedGet(Service.self)
         _ = try created.nonisolatedGet(ScopedService.self)

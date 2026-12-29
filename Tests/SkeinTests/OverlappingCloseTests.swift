@@ -29,7 +29,7 @@ final class OverlappingCloseTests: XCTestCase {
             await probe.entered.wait()
             await probe.application.value?.close()
         }
-        let scope = try await application.createScope(Session.self, id: 1)
+        let scope = try application.createScope(Session.self, id: 1)
         probe.application.value = application
         try Self.resolveAll(application, scope)
         try await TimeLimit.run {
@@ -51,7 +51,7 @@ final class OverlappingCloseTests: XCTestCase {
     func testScopeIsFullyDisposedBeforeTheApplicationItsDisposerCloses() async throws {
         let probe = Probe()
         let application = try await Self.makeApplication(probe) { await probe.application.value?.close() }
-        let scope = try await application.createScope(Session.self, id: 1)
+        let scope = try application.createScope(Session.self, id: 1)
         probe.application.value = application
         try Self.resolveAll(application, scope)
         try await TimeLimit.run {
@@ -72,7 +72,7 @@ final class OverlappingCloseTests: XCTestCase {
                 await scope.close()
             }
         }
-        let scopes = try await [
+        let scopes = try [
             application.createScope(Session.self, id: 1),
             application.createScope(Session.self, id: 2)
         ]

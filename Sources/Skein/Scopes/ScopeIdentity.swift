@@ -25,10 +25,10 @@ package struct ScopeIdentity: Hashable, @unchecked Sendable {
     /// Creates a scope identity.
     ///
     /// - Parameters:
-    ///   - type: The scope kind.
+    ///   - type: The scope kind, which is the static type rather than the metatype's value.
     ///   - id: The identifier for the scope instance.
-    package init(type: (some SkeinScope).Type, id: some Hashable & Sendable) {
-        scopeType = type
+    package init<Kind: SkeinScope>(type _: Kind.Type, id: some Hashable & Sendable) {
+        scopeType = Kind.self
         self.id = AnyHashable(id)
     }
 
