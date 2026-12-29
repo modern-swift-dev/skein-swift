@@ -41,6 +41,7 @@
 - A wrapper that switches to `.instance(model)` while it holds a `missingApplication` or `missingScope` failure adopts the model.
 - The DEBUG warning about ignored changes names the input that changed, is printed once per change, notices a different instance of a class passed as arguments, optional or not, and is no longer printed by an `in:` wrapper for an application it does not use.
 - Every Swift example in the README, the guides and the site compiles in Swift 6 mode, and `make check-documentation-examples` keeps it so. The guides now state the toolchain and platform requirements correctly, and document several limits, such as having to close an application that has open scopes.
+- `make setup` installs only the tools this project uses. It no longer upgrades, cleans up or removes other Homebrew packages.
 
 ## 1.2.0 (2026-12-24)
 

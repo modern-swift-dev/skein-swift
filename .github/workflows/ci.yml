@@ -30,8 +30,15 @@ jobs:
         run: swift build -c release 2>&1 | mint run --no-install cpisciotta/xcbeautify -q
       - name: Release tests
         run: swift test -c release 2>&1 | mint run --no-install cpisciotta/xcbeautify -q
+      - name: Example package tests
+        run: swift test --package-path Examples 2>&1 | mint run --no-install cpisciotta/xcbeautify -q
+      - name: Compile documentation examples
+        run: bash Scripts/check-documentation-examples.sh
 
+  # Started by hand only: no runner has picked up the xcode-27 label since 1.2.0, so on every
+  # push the job waited until it was cancelled. Run `make documentation` locally in the meantime.
   documentation:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: xcode-27
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
