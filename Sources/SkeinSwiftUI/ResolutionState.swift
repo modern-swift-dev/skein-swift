@@ -20,10 +20,17 @@
         /// The retained result, or `nil` before the first update.
         private(set) var result: Result<Model, Error>?
         private let wrapperName: String
-        private var hasAdoptedRequest = false
         #if DEBUG
-            private var initialApplication: ObjectIdentifier?
-            private var initialConfiguration: ResolutionConfiguration?
+            /// The inputs the result came from, and the latest ones seen since.
+            private var originalInputs: Inputs?
+            private var latestInputs: Inputs?
+            private var hasReportedMisplacedScope = false
+
+            private struct Inputs: Equatable {
+                /// `nil` also for a wrapper that does not resolve from the application.
+                let application: OwnerIdentity?
+                let configuration: ResolutionConfiguration
+            }
         #endif
 
         /// The retained model, or `nil` before resolution or after a failure.
@@ -50,7 +57,7 @@
         /// Resolves the model when no result is retained yet, or when the retained result is a
         /// retryable "not there yet" failure.
         ///
-        /// The first call adopts the request's initial result, such as the model of an `instance` request.
+        /// A request that already has its model, such as an `instance` request, supplies it instead.
         ///
         /// - Parameters:
         ///   - environment: What the wrapper finds in its SwiftUI environment.
@@ -58,32 +65,26 @@
         /// - Returns: The model that became available during this call, or `nil` when nothing new is available.
         @discardableResult
         func resolveIfNeeded(environment: WrapperEnvironment, request: ResolutionRequest<Model>) -> Model? {
-            if !hasAdoptedRequest {
-                hasAdoptedRequest = true
-                #if DEBUG
-                    initialConfiguration = request.configuration
-                #endif
-                if let initialResult = request.initialResult {
-                    result = initialResult
-                    return model
-                }
-            }
-            let application = request.usesEnvironment ? environment.application : nil
+            #if DEBUG
+                let inputs = Inputs(
+                    application: request.configuration.usesApplication ? environment.application?.container.owner : nil,
+                    configuration: request.configuration
+                )
+            #endif
             if let result, !isRetryable(result) {
                 #if DEBUG
-                    diagnoseChangedInputs(application: application, configuration: request.configuration)
+                    diagnoseChangedInputs(inputs)
                 #endif
                 return nil
             }
-            guard request.usesEnvironment else {
-                return nil
-            }
-
             #if DEBUG
-                initialApplication = application.map(ObjectIdentifier.init)
-                initialConfiguration = request.configuration
+                originalInputs = inputs
+                latestInputs = inputs
             #endif
-            result = Result { try request.resolve(environment) }
+            result = request.initialResult ?? Result { try request.resolve(environment) }
+            #if DEBUG
+                diagnoseMisplacedScope(environment: environment)
+            #endif
             return model
         }
 
@@ -100,11 +101,36 @@
         }
 
         #if DEBUG
-            private func diagnoseChangedInputs(application: SkeinApplication?, configuration: ResolutionConfiguration) {
-                guard initialApplication != application.map(ObjectIdentifier.init) || initialConfiguration != configuration else {
+            /// Warns about an input that is ignored because the result is kept.
+            ///
+            /// Wrappers are updated for unrelated reasons too, so each change is reported once.
+            private func diagnoseChangedInputs(_ inputs: Inputs) {
+                guard let original = originalInputs, inputs != latestInputs else {
                     return
                 }
-                debugPrint("\(wrapperName) retained its original resolution because its Skein application or arguments changed. Use .id(...) to replace it.")
+                latestInputs = inputs
+                var changes = original.configuration.changes(to: inputs.configuration)
+                if changes.isEmpty, inputs.application != original.application {
+                    changes = ["application"]
+                }
+                guard !changes.isEmpty else {
+                    return
+                }
+                DeveloperWarning.handler(
+                    "\(wrapperName) kept its original result because its \(changes.joined(separator: " and ")) changed. Use .id(...) to replace it."
+                )
+            }
+
+            /// Warns when the wrapper finds an application that the scope above it did not find.
+            private func diagnoseMisplacedScope(environment: WrapperEnvironment) {
+                guard case let .failure(error)? = result, error as? SkeinSwiftUIError == .missingApplication,
+                      environment.application != nil, !hasReportedMisplacedScope else {
+                    return
+                }
+                hasReportedMisplacedScope = true
+                DeveloperWarning.handler(
+                    "\(wrapperName) found an application, but the .skeinScope above it did not. Apply .skeinApplication(_:) outside .skeinScope(_:id:), that is, after it."
+                )
             }
         #endif
     }

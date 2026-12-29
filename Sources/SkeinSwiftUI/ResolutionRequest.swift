@@ -8,8 +8,6 @@
     @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *) struct ResolutionRequest<Model> {
         /// The configured inputs, compared in DEBUG builds to diagnose ignored changes.
         let configuration: ResolutionConfiguration
-        /// Whether the model is resolved from the SwiftUI environment.
-        let usesEnvironment: Bool
         /// Resolves the model from the wrapper's environment.
         let resolve: (WrapperEnvironment) throws -> Model
         /// The result available before any update, such as an explicitly supplied model.
@@ -20,7 +18,7 @@
         /// - Parameter qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
         static func plain(qualifier: any SkeinQualifier?) -> Self {
-            Self(configuration: configuration(scope: nil, qualifier: qualifier), usesEnvironment: true, resolve: { environment in
+            Self(configuration: configuration(scope: nil, qualifier: qualifier), resolve: { environment in
                 try environment.requireApplication().get(Model.self, qualifier: qualifier)
             }, initialResult: nil)
         }
@@ -32,7 +30,7 @@
         ///   - qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
         static func assisted(arguments: some Any, qualifier: any SkeinQualifier?) -> Self {
-            Self(configuration: configuration(scope: nil, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
+            Self(configuration: configuration(scope: nil, qualifier: qualifier, arguments: arguments), resolve: { environment in
                 try environment.requireApplication().get(Model.self, arguments: arguments, qualifier: qualifier)
             }, initialResult: nil)
         }
@@ -44,7 +42,7 @@
         ///   - qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
         static func assisted(arguments: some Sendable, qualifier: any SkeinQualifier?) -> Self {
-            Self(configuration: configuration(scope: nil, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
+            Self(configuration: configuration(scope: nil, qualifier: qualifier, arguments: arguments), resolve: { environment in
                 try environment.requireApplication().get(Model.self, arguments: arguments, qualifier: qualifier)
             }, initialResult: nil)
         }
@@ -56,7 +54,7 @@
         ///   - qualifier: The qualifier selecting the binding, or `nil`.
         /// - Returns: A request that resolves from the environment.
         static func inScope(_ kind: (some SkeinScope).Type, qualifier: any SkeinQualifier?) -> Self {
-            Self(configuration: configuration(scope: kind, qualifier: qualifier), usesEnvironment: true, resolve: { environment in
+            Self(configuration: configuration(scope: kind, qualifier: qualifier), resolve: { environment in
                 try environment.scopes.scope(kind).get(Model.self, qualifier: qualifier)
             }, initialResult: nil)
         }
@@ -73,7 +71,7 @@
             arguments: some Any,
             qualifier: any SkeinQualifier?
         ) -> Self {
-            Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
+            Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), resolve: { environment in
                 try environment.scopes.scope(kind).get(Model.self, arguments: arguments, qualifier: qualifier)
             }, initialResult: nil)
         }
@@ -90,7 +88,7 @@
             arguments: some Sendable,
             qualifier: any SkeinQualifier?
         ) -> Self {
-            Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), usesEnvironment: true, resolve: { environment in
+            Self(configuration: configuration(scope: kind, qualifier: qualifier, arguments: arguments), resolve: { environment in
                 try environment.scopes.scope(kind).get(Model.self, arguments: arguments, qualifier: qualifier)
             }, initialResult: nil)
         }
@@ -145,7 +143,7 @@
             #else
                 let configuration = ResolutionConfiguration()
             #endif
-            return Self(configuration: configuration, usesEnvironment: false, resolve: { _ in model }, initialResult: .success(model))
+            return Self(configuration: configuration, resolve: { _ in model }, initialResult: .success(model))
         }
     }
 #endif

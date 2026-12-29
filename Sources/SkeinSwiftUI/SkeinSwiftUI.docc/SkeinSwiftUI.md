@@ -92,6 +92,7 @@ struct SessionDetails: View {
 - The scope is created on the first update that finds an application, and stays open across re-renders, tab switches and navigation pushes. It begins closing when the owning view's identity ends, and its disposers run asynchronously.
 - Use `.skeinScope(_:id:seeding:as:qualifier:)` to place an existing service in the scope when it is created. The seed is captured once.
 - Each view owns its own scope: view-owned scopes never conflict with each other or with scopes created directly from the application, even with the same kind and ID. If the `id` changes while the view keeps its identity, the original scope is kept; use `.id(...)` to replace it.
+- Apply `.skeinApplication(_:)` outside `.skeinScope(_:id:)`, that is, after it. In the other order the scope finds no application, and wrappers resolving `in:` it fail with ``SkeinSwiftUIError/missingApplication``.
 - Nested `.skeinScope` modifiers of the same kind follow nearest-value-wins behavior.
 - A wrapper resolving `in:` a kind with no surrounding modifier fails with ``SkeinSwiftUIError/missingScope(scope:)``, which is retried once the scope appears. If creating the scope throws, the wrapper fails with ``SkeinSwiftUIError/scopeCreationFailed(scope:underlying:)``, which is kept until `.id(...)` gives the view a new identity.
 
@@ -116,9 +117,9 @@ Without `.id(...)`, views that appear later resolve scoped services from the pre
 
 ## Retained results and retries
 
-Both wrappers follow the same rules. A resolving wrapper keeps its first result for the lifetime of the view's identity. Changing the environment application, qualifier, or arguments later does not resolve again; give the view a new identity with `.id(...)` to force a fresh resolution.
+Both wrappers follow the same rules. A resolving wrapper keeps its first result for the lifetime of the view's identity. Changing the environment application, qualifier, or arguments later does not resolve again; give the view a new identity with `.id(...)` to force a fresh resolution. DEBUG builds print a warning that names the input that changed.
 
-Two failures mean "not there yet" and are retried: ``SkeinSwiftUIError/missingApplication`` and ``SkeinSwiftUIError/missingScope(scope:)``. The wrapper holds them only until a later update finds the application or scope, and then resolves from it. Successful results and provider failures stay retained, so a failing provider does not run again on every render. `.instance(model)` wrappers never resolve and are unaffected.
+Two failures mean "not there yet" and are retried: ``SkeinSwiftUIError/missingApplication`` and ``SkeinSwiftUIError/missingScope(scope:)``. The wrapper holds them only until a later update finds the application or scope, and then resolves from it. Successful results and provider failures stay retained, so a failing provider does not run again on every render. `.instance(model)` wrappers never resolve and are unaffected; a wrapper that switches to `.instance(model)` while it holds one of these two failures adopts the model.
 
 ## Topics
 

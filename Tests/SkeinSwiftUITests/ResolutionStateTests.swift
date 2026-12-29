@@ -63,7 +63,6 @@
                     qualifier: nil,
                     arguments: nil
                 ),
-                usesEnvironment: true,
                 resolve: { _ in try resolve() },
                 initialResult: nil
             )

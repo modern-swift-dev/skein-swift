@@ -7,6 +7,10 @@
     @available(iOS 17, tvOS 17, macOS 15, watchOS 10, visionOS 1, *) public enum SkeinSwiftUIError: Error, Equatable, LocalizedError {
         /// No application was supplied by a surrounding `skeinApplication(_:)` modifier.
         ///
+        /// A wrapper resolving `in:` a scope kind also reports this when `skeinApplication(_:)` is
+        /// applied inside the `skeinScope(_:id:)` modifier, where the scope cannot find it. Apply
+        /// `skeinApplication(_:)` outside, that is, after it.
+        ///
         /// Resolving wrappers retry this failure once an application appears.
         case missingApplication
 
@@ -32,7 +36,7 @@
         public var errorDescription: String? {
             switch self {
                 case .missingApplication:
-                    "No SkeinApplication is present in the SwiftUI environment. Apply .skeinApplication(_:) to an ancestor view."
+                    "No SkeinApplication was found in the SwiftUI environment. Apply .skeinApplication(_:) to an ancestor view, outside any .skeinScope(_:id:) modifier."
                 case let .missingScope(scope):
                     "No \(scope) scope is present in the SwiftUI environment. Apply .skeinScope(\(scope).self, id:) to an ancestor view."
                 case let .scopeCreationFailed(scope, underlying):
