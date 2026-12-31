@@ -1,6 +1,6 @@
 # Bindings and lifetimes
 
-[Documentation index](<doc:Skein>)
+Choose whether a service is created once, every time, or once per scope.
 
 Root registrations are either a `single` or a `factory`. A `scoped` registration is cached once per active typed scope; see <doc:ApplicationsAssistedFactoriesScopesAndDisposal>.
 

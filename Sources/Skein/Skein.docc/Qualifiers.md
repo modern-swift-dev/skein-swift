@@ -1,6 +1,6 @@
 # Qualifiers
 
-[Documentation index](<doc:Skein>)
+Register more than one binding for the same service type.
 
 Use a qualifier when one service type has more than one intentional binding. A qualifier must conform to `SkeinQualifier`, which requires `Hashable` and `Sendable`. An enum is a concise, type-safe choice.
 

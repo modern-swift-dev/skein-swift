@@ -1,6 +1,6 @@
 # MainActor-first and validation migration
 
-[Documentation index](<doc:Skein>)
+Update code that uses the former MainActor-prefixed names and validation.
 
 Skein's canonical API is now MainActor-isolated. Rename former MainActor-prefixed calls to their unprefixed forms:
 

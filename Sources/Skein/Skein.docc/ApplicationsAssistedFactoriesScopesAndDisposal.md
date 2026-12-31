@@ -1,6 +1,6 @@
 # Applications, assisted factories, scopes, and disposal
 
-[Documentation index](<doc:Skein>)
+Own separate containers, pass arguments to factories, limit a service to a scope, and release resources.
 
 ## Own an application
 

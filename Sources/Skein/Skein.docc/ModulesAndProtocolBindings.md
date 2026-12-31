@@ -1,6 +1,6 @@
 # Modules and protocol bindings
 
-[Documentation index](<doc:Skein>)
+Group registrations by feature, and hide implementations behind protocols.
 
 Modules keep registrations close to the feature that owns them. Application builders accept individual modules, arrays, conditions, and loops. Unwrap an optional module with `if let`.
 

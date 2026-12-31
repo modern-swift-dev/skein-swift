@@ -1,6 +1,6 @@
 # Getting started
 
-[Documentation index](<doc:Skein>)
+Add Skein, define a module, and resolve a first service.
 
 Skein needs Swift 6.4 and supports macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, and Linux. Add the package to your Xcode project or Swift Package Manager manifest, then depend on its `Skein` product:
 

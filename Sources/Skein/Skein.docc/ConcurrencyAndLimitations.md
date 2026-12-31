@@ -1,6 +1,6 @@
 # Concurrency and isolation
 
-[Documentation index](<doc:Skein>)
+Register services on the main actor, outside any actor, or on your own global actor.
 
 Skein is MainActor-first. The unprefixed `module`, `single`, `factory`, `scoped`, `instance`, and `get` APIs are MainActor-isolated, which makes UI-oriented, non-`Sendable` graphs concise and compiler checked.
 
