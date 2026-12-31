@@ -211,4 +211,5 @@ import XCTest
     }
 }
 
+@available(macOS 15, iOS 18, tvOS 18, watchOS 11, visionOS 2, *)
 extension SendableResolutionTests.Outer.Inner: Sendable where Value: Sendable {}
