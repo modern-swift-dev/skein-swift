@@ -12,7 +12,7 @@ Skein needs Swift 6.4 and macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, or 
 dependencies: [
     .package(
         url: "https://github.com/modern-swift-dev/skein-swift",
-        from: "1.2.0"
+        from: "1.3.0"
     )
 ]
 ```
