@@ -63,7 +63,7 @@ let appModule = module {
 }
 ```
 
-These samples are written as code in `main.swift`. In another file, a global or static module needs `@MainActor`: see [Getting started in the API documentation](/docs/skein-swift/api/skein/documentation/skein/gettingstarted/).
+These samples are written as code in `main.swift`. In any other file, a global or static module needs `@MainActor`, as in `@MainActor let appModule = module { ... }`, unless your target uses MainActor as its default isolation.
 
 <a id="3-start-and-resolve"></a>
 

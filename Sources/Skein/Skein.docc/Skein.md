@@ -6,11 +6,14 @@ Skein is a small, type-safe dependency-injection container for Swift.
 
 Skein supports independently owned applications as well as a global convenience API. Its default API is MainActor-isolated, with explicit Sendable nonisolated and custom-global-actor alternatives.
 
+[Getting started](https://modern-swift-dev.github.io/docs/skein-swift/documentation/getting-started/) shows how to add the package, declare a first module, and resolve a service.
+
+The examples in these articles are written as in `main.swift`. In any other file, a global or static module needs `@MainActor`, as in `@MainActor let appModule = module { ... }`, unless your target uses MainActor as its default isolation.
+
 ## Topics
 
 ### Essentials
 
-- <doc:GettingStarted>
 - <doc:BindingsAndLifetimes>
 - <doc:ModulesAndProtocolBindings>
 - <doc:Qualifiers>
