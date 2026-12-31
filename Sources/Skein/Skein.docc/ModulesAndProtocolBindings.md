@@ -46,6 +46,8 @@ let repository: ArticleRepository = try get()
 
 All modules are collected during application creation. Registering the same type and qualifier twice, whether in one module or separate modules, fails creation with a source-aware `SkeinConfigurationError` whose `underlying` is `SkeinError.duplicateBinding`. Use <doc:Qualifiers> when multiple implementations of one type are intentional.
 
+Three cases are not duplicates: a `scoped` binding next to a `single` or `factory` binding, `scoped` bindings of different scope kinds, and assisted factories with different argument types.
+
 ## Test or environment overlays
 
 `overriding(_:)` creates a reusable module where registrations in the overlay replace exact binding keys from the base module. Duplicates within either input module still fail when an application is created.

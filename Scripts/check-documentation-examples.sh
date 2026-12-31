@@ -7,6 +7,9 @@
 #   <!-- separate example -->        The next example starts a new program.
 #   <!-- not compiled: <reason> -->  The next example is skipped.
 #
+# A fence can have a title, as in ```swift title="App.swift". An example titled Package.swift is a part
+# of a manifest and is skipped. A Swift fence written in any other way is an error.
+#
 # Linux has no SwiftUI, so the programs that import it are only compiled on macOS.
 set -euo pipefail
 
@@ -22,14 +25,23 @@ for page in README.md Documentation/Site/index.md $(find Documentation/Site Sour
         function start() { program = sprintf("%s-%d.swift", prefix, ++count) }
         BEGIN { start() }
         # An example the rules below would miss must not pass unnoticed.
-        function fail(message) { printf "%s:%d: error: %s\n", page, NR, message > "/dev/stderr"; exit 1 }
-        !inside && tolower($0) ~ /^[ \t]*```+[ \t]*swift/ && !/^```swift$/ { fail("write this fence as ```swift, without indentation") }
-        !inside && skip && NF && !/^```swift$/ { fail("expected the example that is not compiled") }
+        function fail(message) { printf "%s:%d: error: %s\n", page, NR, message > "/dev/stderr"; failed = 1; exit 1 }
+        function fence() { return $0 ~ /^```swift( title="[^"]*")?$/ }
+        !inside && tolower($0) ~ /^[ \t>]*([-*+][ \t]+|[0-9]+[.)][ \t]+)?(```+|~~~+)[ \t]*[{.]*swift/ && !fence() {
+            fail("write this fence as ```swift or ```swift title=\"…\", without indentation")
+        }
+        !inside && skip && NF && !fence() { fail("expected the example that is not compiled") }
         /^<!-- separate example -->$/ { start(); next }
         /^<!-- not compiled: .* -->$/ { skip = 1; next }
-        /^```swift$/ && !inside { inside = 1; if (!skip) printf "#sourceLocation(file: \"%s\", line: %d)\n", page, NR + 1 > program; next }
-        /^```$/ && inside { inside = 0; skip = 0; next }
+        !inside && fence() {
+            inside = 1
+            if (index($0, "title=\"Package.swift\"")) skip = 1
+            if (!skip) printf "#sourceLocation(file: \"%s\", line: %d)\n", page, NR + 1 > program
+            next
+        }
+        /^```+[ \t]*$/ && inside { inside = 0; skip = 0; next }
         inside && !skip { print > program }
+        END { if (inside && !failed) fail("this example has no closing fence") }
     ' "$page"
 done
 

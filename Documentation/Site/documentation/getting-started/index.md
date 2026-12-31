@@ -1,50 +1,60 @@
 ---
-title: "Getting started with Skein"
-description: "Register, resolve, and validate a small Skein dependency graph."
+title: "Getting started"
+description: "Add Skein to a package, register two services, and resolve them."
+group: Start
 ---
 
-Getting started
+<a id="register-the-graph-you-mean-to-run"></a>
 
-# Register the graph you mean to run.
+# Getting started
 
-Skein modules declare what consumers resolve. Providers receive a resolver for their own dependencies. The normal APIs are MainActor-isolated, so they work naturally with UI services that are not Sendable.
+Add the package, declare how two services are created, and ask for them.
 
-## 1. Check requirements and add the package
+<a id="1-check-requirements-and-add-the-package"></a>
 
-Skein needs Swift 6.4. The package supports macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, and Linux. Add the versioned package dependency in Xcode or your Swift Package Manager manifest, then depend on the `Skein` product.
+## Add the package
 
-Package.swift, Skein {{version}}
-
-<!-- not compiled: package manifest -->
-```swift
+```swift title="Package.swift"
 dependencies: [
     .package(url: "https://github.com/modern-swift-dev/skein-swift.git", from: "{{version}}")
-],
-targets: [
-    .target(
-        name: "MyApp",
-        dependencies: [.product(name: "Skein", package: "skein-swift")]
-    )
 ]
 ```
 
-## 2. Define a module
+Add the `Skein` product to your target:
 
-Register the type that callers ask for. When a service depends on a protocol, register the protocol existential rather than the implementation type.
+```swift title="Package.swift"
+.target(
+    name: "MyApp",
+    dependencies: [.product(name: "Skein", package: "skein-swift")]
+)
+```
 
-An application module
+In an Xcode project, add the same URL as a package dependency, and add the `Skein` product to your target.
+
+<a id="2-define-a-module"></a>
+
+## Define a module
+
+A module holds bindings. A binding says which type callers ask for and how to create it. When a service depends on a protocol, register the protocol type, such as `(any Clock).self`.
 
 ```swift
 import Foundation
 import Skein
 
-protocol Clock { func now() -> Date }
+protocol Clock {
+    func now() -> Date
+}
+
 final class SystemClock: Clock {
     func now() -> Date { Date() }
 }
+
 final class GreetingService {
     private let clock: any Clock
-    init(clock: any Clock) { self.clock = clock }
+
+    init(clock: any Clock) {
+        self.clock = clock
+    }
 }
 
 let appModule = module {
@@ -53,60 +63,35 @@ let appModule = module {
 }
 ```
 
-## 3. Start and resolve
+These samples are written as code in `main.swift`. In another file, a global or static module needs `@MainActor`: see [Getting started in the API documentation](/docs/skein-swift/api/skein/documentation/skein/gettingstarted/).
 
-Install the global application before calling `get()`. Both startup and resolution can throw.
+<a id="3-start-and-resolve"></a>
 
-Application lifetime
+## Start Skein and resolve
+
+`startSkein` installs one application for the whole process. After that, `get` returns services from it.
 
 ```swift
-try startSkein { appModule }
+try startSkein {
+    appModule
+}
 
 let greetingService: GreetingService = try get()
 let clock = try get((any Clock).self)
 
-// Call during application shutdown or test teardown.
 stopSkein()
 ```
 
-`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services hold resources that must be disposed.
+Both calls can throw. [Handle setup and resolution errors](/docs/skein-swift/documentation/errors/) shows what to catch.
 
-## 4. Validate declared startup roots
+Call `stopSkein()` at shutdown or at the end of a test. It runs no disposers. See [Lifecycle, validation, and errors](/docs/skein-swift/api/skein/documentation/skein/lifecycleanderrors/) for `stopSkeinAndClose()`, which does.
 
-A structural root checks constructor edges without running its provider. An eager root resolves after structural validation passes. Put the root policy on the binding that owns the startup work.
+<a id="4-validate-declared-startup-roots"></a>
 
-Async validated startup
+## Next steps
 
-```swift
-final class APIClient { }
+- [Check the graph at startup](/docs/skein-swift/documentation/startup-validation/), so that a missing binding fails at launch.
+- [Split bindings into feature modules](/docs/skein-swift/documentation/feature-modules/).
+- [Use an application that you own](/docs/skein-swift/documentation/own-application/), without the global functions.
 
-final class FeatureService {
-    init(client: APIClient) { }
-}
-
-let featureModule = module {
-    single(APIClient.self, using: APIClient.init)
-    factory(FeatureService.self, using: FeatureService.init)
-        .root(.eager)
-}
-
-let application = try await SkeinApplication(validation: .declaredRoots) {
-    featureModule
-}
-```
-
-single
-
-`get()` → one cached value
-
-The provider runs on the first successful resolution. Later lookups return that value.
-
-factory
-
-`get()` → new value
-
-The provider runs for every resolution. Its dependencies may still be singletons.
-
-Choose a lifetime at registration time. Skein keeps that decision visible in the module.
-
-The full guide is kept with the module source: [GettingStarted.md](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Sources/Skein/Skein.docc/GettingStarted.md).
+To read the API reference in Xcode, download `Skein-Documentation.zip` from the [release page]({{releaseURL}}), unzip it, and open both `.doccarchive` files.

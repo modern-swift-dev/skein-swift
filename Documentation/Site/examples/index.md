@@ -1,84 +1,20 @@
 ---
-title: "Skein examples"
-description: "Compile-checked Skein examples from this repository."
+title: "Examples"
+description: "This page has moved. Each example is now part of a guide."
+moved: true
 ---
 
-Examples
+<a id="code-that-this-repository-compiles"></a>
 
-# Code that this repository compiles.
+# Examples
 
-Each target in `Examples` uses the local Skein checkout. These blocks are read from the source files at build time, not copied into the site by hand.
+Each example is now part of the guide for its task:
 
-## BasicUsage
+- <a id="basicusage"></a>BasicUsage: [Use an application that you own](/docs/skein-swift/documentation/own-application/)
+- <a id="modularcomposition"></a>ModularComposition: [Split bindings into feature modules](/docs/skein-swift/documentation/feature-modules/)
+- <a id="qualifiedbindings"></a>QualifiedBindings: [Register two values of one type](/docs/skein-swift/documentation/qualified-bindings/)
+- <a id="errorhandling"></a>ErrorHandling: [Handle setup and resolution errors](/docs/skein-swift/documentation/errors/)
+- <a id="mainactorvalidation"></a>MainActorValidation: [Check the graph at startup](/docs/skein-swift/documentation/startup-validation/)
+- <a id="testingexampletests"></a>TestingExampleTests: [Replace a service in a test](/docs/skein-swift/documentation/testing/)
 
-Owned SkeinApplication, lazy singletons, factories, assisted factories, and a typed scope.
-
-Run: `swift run --package-path Examples BasicUsage`
-
-[Open source file ↗](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Examples/Sources/BasicUsage/main.swift)
-
-Examples/Sources/BasicUsage/main.swift
-
-<!-- include: Examples/Sources/BasicUsage/main.swift -->
-
-## ModularComposition
-
-Feature modules and a protocol registration for a live API client.
-
-Run: `swift run --package-path Examples ModularComposition`
-
-[Open source file ↗](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Examples/Sources/ModularComposition/main.swift)
-
-Examples/Sources/ModularComposition/main.swift
-
-<!-- include: Examples/Sources/ModularComposition/main.swift -->
-
-## QualifiedBindings
-
-Multiple values of the same type, separated by qualifiers.
-
-Run: `swift run --package-path Examples QualifiedBindings`
-
-[Open source file ↗](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Examples/Sources/QualifiedBindings/main.swift)
-
-Examples/Sources/QualifiedBindings/main.swift
-
-<!-- include: Examples/Sources/QualifiedBindings/main.swift -->
-
-## ErrorHandling
-
-Provider failures wrapped in SkeinResolutionError and retried singletons.
-
-Run: `swift run --package-path Examples ErrorHandling`
-
-[Open source file ↗](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Examples/Sources/ErrorHandling/main.swift)
-
-Examples/Sources/ErrorHandling/main.swift
-
-<!-- include: Examples/Sources/ErrorHandling/main.swift -->
-
-## MainActorValidation
-
-MainActor bindings, eager roots, and async startup validation.
-
-Run: `swift run --package-path Examples MainActorValidation`
-
-[Open source file ↗](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Examples/Sources/MainActorValidation/MainActorValidation.swift)
-
-Examples/Sources/MainActorValidation/MainActorValidation.swift
-
-<!-- include: Examples/Sources/MainActorValidation/MainActorValidation.swift -->
-
-## TestingExampleTests
-
-A production module replaced with a hand-written fake in an isolated test container.
-
-Run: `swift test --package-path Examples`
-
-[Open source file ↗](https://raw.githubusercontent.com/modern-swift-dev/skein-swift/main/Examples/Tests/TestingExampleTests/TestingExampleTests.swift)
-
-Examples/Tests/TestingExampleTests/TestingExampleTests.swift
-
-<!-- include: Examples/Tests/TestingExampleTests/TestingExampleTests.swift -->
-
-[Browse all examples ↗](https://github.com/modern-swift-dev/skein-swift/tree/main/Examples)
+The sources are in [the Examples package on GitHub](https://github.com/modern-swift-dev/skein-swift/tree/main/Examples).

@@ -1,58 +1,23 @@
 ---
-title: "Skein documentation"
-description: "Guides for Skein modules, bindings, lifetimes, validation, and isolation."
+title: "Documentation"
+description: "This page has moved. The sidebar lists every Skein guide."
+moved: true
 ---
 
-Documentation
+<a id="the-skein-module-guides"></a>
 
-# The Skein module guides.
+# Documentation
 
-The core API is documented in DocC with the source. This site points you at the practical path through it.
+The sidebar now lists every guide, article, and API reference.
 
-## [Getting started](/docs/skein-swift/documentation/getting-started/)
+- <a id="getting-started"></a>[Getting started](/docs/skein-swift/documentation/getting-started/)
+- <a id="bindings-and-lifetimes"></a>[Bindings and lifetimes](/docs/skein-swift/api/skein/documentation/skein/bindingsandlifetimes/)
+- <a id="modules-and-protocol-bindings"></a>[Modules and protocol bindings](/docs/skein-swift/api/skein/documentation/skein/modulesandprotocolbindings/)
+- <a id="lifecycle-and-errors"></a>[Lifecycle, validation, and errors](/docs/skein-swift/api/skein/documentation/skein/lifecycleanderrors/)
+- <a id="concurrency-and-limitations"></a>[Concurrency and isolation](/docs/skein-swift/api/skein/documentation/skein/concurrencyandlimitations/)
+- <a id="skein-adapters"></a>[Use Skein in SwiftUI](/docs/skein-swift/documentation/swiftui/)
 
-Build a module, install it, resolve a service, and ask Skein to validate declared roots.
+## API reference
 
-[Read more →](/docs/skein-swift/documentation/getting-started/)
-
-## [Skein API reference](/docs/skein-swift/api/skein/)
-
-Browse the generated DocC reference for the core Skein module.
-
-[Read more →](/docs/skein-swift/api/skein/)
-
-## [SkeinSwiftUI API reference](/docs/skein-swift/api/skein-swiftui/)
-
-Browse the generated DocC reference for the optional SwiftUI adapter.
-
-[Read more →](/docs/skein-swift/api/skein-swiftui/)
-
-## [Bindings and lifetimes](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/BindingsAndLifetimes.md)
-
-Use lazy singles, factories, typed scopes, constructor injection, and explicit isolation.
-
-[Read more →](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/BindingsAndLifetimes.md)
-
-## [Modules and protocol bindings](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/ModulesAndProtocolBindings.md)
-
-Keep bindings close to feature ownership and expose implementations through protocol types.
-
-[Read more →](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/ModulesAndProtocolBindings.md)
-
-## [Lifecycle and errors](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/LifecycleAndErrors.md)
-
-Control the global application, startup validation, disposal, and typed errors.
-
-[Read more →](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/LifecycleAndErrors.md)
-
-## [Concurrency and limitations](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/ConcurrencyAndLimitations.md)
-
-Use nonisolated and custom-global-actor bindings where they belong.
-
-[Read more →](https://github.com/modern-swift-dev/skein-swift/blob/main/Sources/Skein/Skein.docc/ConcurrencyAndLimitations.md)
-
-## [Skein adapters](https://github.com/modern-swift-dev/skein-swift/tree/main/Sources)
-
-The optional SkeinSwiftUI target lives alongside the core module.
-
-[Read more →](https://github.com/modern-swift-dev/skein-swift/tree/main/Sources)
+- <a id="skein-api-reference"></a>[Skein](/docs/skein-swift/api/skein/documentation/skein/)
+- <a id="skeinswiftui-api-reference"></a>[SkeinSwiftUI](/docs/skein-swift/api/skein-swiftui/documentation/skeinswiftui/)

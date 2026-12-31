@@ -48,3 +48,6 @@ jobs:
         run: xcodebuild -version | grep -F 'Xcode 27.3'
       - name: Build documentation with warnings as errors
         run: make documentation
+      # The Linux job compiles the examples too, but has no SwiftUI.
+      - name: Compile documentation examples
+        run: make check-documentation-examples

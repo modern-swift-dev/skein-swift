@@ -1,26 +1,31 @@
 ---
-title: "Skein for Swift"
-description: "A MainActor-first, type-safe dependency-injection container for Swift."
+title: "Skein"
+description: "A type-safe dependency-injection container for Swift. Its default API runs on the main actor."
 ---
 
-Dependency injection for Swift
+<a id="make-the-graph-explicit"></a>
+<a id="capabilities"></a>
+<a id="platform-support"></a>
+<a id="skein-120"></a>
+<a id="fixes"></a>
+<a id="changes"></a>
+<a id="behaviour-changes"></a>
+<a id="performance"></a>
 
-# Make the graph explicit.
+In an app, services need other services. A screen needs a repository, the repository needs a client, and the client needs a configuration. When you create each chain by hand, the same setup code appears in many places. You also have to decide in each place whether two parts of the app share an object.
 
-Skein registers the services your app owns, resolves them by type, and keeps UI-oriented graphs on MainActor by default.
+Skein is a dependency-injection container. You declare once how to create each service and how long it lives. Then you ask for a service by its type, and Skein creates its dependencies too. The name comes from a skein, a length of thread gathered into one bundle.
 
-[Get started](/docs/skein-swift/documentation/getting-started/) · [View on GitHub ↗](https://github.com/modern-swift-dev/skein-swift)
+<a id="pick-a-lifetime-where-the-dependency-is-declared"></a>
 
-A small application module
-
-```swift
+```swift title="main.swift"
 import Skein
 
-protocol HTTPClient { }
-final class URLSessionClient: HTTPClient { }
+protocol HTTPClient {}
+final class URLSessionClient: HTTPClient {}
 
 final class UserService {
-    init(client: any HTTPClient) { }
+    init(client: any HTTPClient) {}
 }
 
 let appModule = module {
@@ -33,74 +38,40 @@ let service: UserService = try get()
 stopSkein()
 ```
 
-`stopSkein()` uninstalls the application without running disposers. Use `await stopSkeinAndClose()` when services hold resources that must be disposed.
+A `single` is created once, when something first asks for it. A `factory` is created again each time. [Bindings and lifetimes](/docs/skein-swift/api/skein/documentation/skein/bindingsandlifetimes/) explains both, and the `scoped` lifetime.
 
-## Capabilities
+<a id="mainactor-first-explicit-when-it-is-not"></a>
 
-Register values as lazy singletons, factories, and typed scopes. Use constructor injection, assisted factories, protocol bindings, qualifiers, and modules that compose by feature.
+The names in this example, without a prefix, work on the main actor, so UI services do not have to be `Sendable`. For other code, there are `nonisolated` and `actor` forms. See [Concurrency and isolation](/docs/skein-swift/api/skein/documentation/skein/concurrencyandlimitations/).
 
-## Platform support
+## When not to use it
 
-Skein needs Swift 6.4 and supports macOS 15, iOS 17, tvOS 17, watchOS 10, visionOS 1, and Linux.
+- **The program is small.** If a few initializers in one place create everything, pass the values by hand. The compiler then checks that nothing is missing.
+- **You need the compiler to check the whole graph.** Skein finds a missing binding while the program runs: when you resolve the service, or at startup for [declared roots](/docs/skein-swift/documentation/startup-validation/).
+- **Only SwiftUI views need the value.** `@Environment` can be enough.
+- **You want property injection, reflection, macros, or nested scopes.** Skein has none of them.
 
-## Source and docs
+For a Vapor server, add [SkeinVapor](/docs/skein-vapor/).
 
-The package, DocC articles, and executable examples are kept in the open repository. Stable releases include matching DocC archives.
+## Compared with passing dependencies by hand
 
-[Inspect the source ↗](https://github.com/modern-swift-dev/skein-swift)
+The platform has two usual ways to hand a service to the code that needs it: initializer parameters, which you pass by hand, and `@Environment` in SwiftUI.
 
-Registration has consequences
+| | By hand | Skein |
+| --- | --- | --- |
+| Who can receive a value | Initializers: any code. `@Environment`: views and other SwiftUI types | Any code |
+| A value is missing | An initializer call does not compile. `@Environment` stops the app for a required object, or uses the default of a custom key | Resolution throws. Validated startup can find it earlier |
+| Sharing and new instances | You write it | `single`, `factory`, and `scoped` bindings |
+| Releasing resources | You write it | `close()` runs the disposers |
+| Setup | None | A package, modules, and an application |
 
-## Pick a lifetime where the dependency is declared.
+<a id="getting-started"></a>
+<a id="runnable-examples"></a>
+<a id="source-and-docs"></a>
 
-A `single` is lazy and cached after it resolves successfully. A `factory` runs every time. Constructor registrations record their dependencies, which lets Skein inspect declared roots before startup.
+## Next steps
 
-single
-
-`get()` → one cached value
-
-The provider runs on the first successful resolution. Later lookups return that value.
-
-factory
-
-`get()` → new value
-
-The provider runs for every resolution. Its dependencies may still be singletons.
-
-Choose a lifetime at registration time. Skein keeps that decision visible in the module.
-
-Latest stable release
-
-## Skein {{version}}
-
-Published {{releaseDate}}
-
-Use this version when adding Skein with Swift Package Manager.
-
-`.package(url: "https://github.com/modern-swift-dev/skein-swift.git", from: "{{version}}")`
-
-{{releaseNotes}}
-
-[Read release notes ↗]({{releaseURL}})
-
-Built around Swift isolation
-
-## MainActor first. Explicit when it is not.
-
-Unprefixed APIs keep UI graphs concise. Use the `nonisolated...` APIs for Sendable dependencies outside MainActor, or the async `actor...` APIs for your own global actor.
-
-[Read the module guides →](/docs/skein-swift/documentation/)
-
-Start with the useful bits
-
-## [Getting started](/docs/skein-swift/documentation/getting-started/)
-
-Create a module, start an application, resolve a service, and validate declared roots.
-
-[Read more →](/docs/skein-swift/documentation/getting-started/)
-
-## [Runnable examples](/docs/skein-swift/examples/)
-
-Read the source that ships in this repository, then run each example with Swift Package Manager.
-
-[Read more →](/docs/skein-swift/examples/)
+- [Get started](/docs/skein-swift/documentation/getting-started/): add the package and resolve a first service.
+- [Split bindings into feature modules](/docs/skein-swift/documentation/feature-modules/): grow beyond one module.
+- [Use Skein in SwiftUI](/docs/skein-swift/documentation/swiftui/): show resolved models in views.
+- [Replace a service in a test](/docs/skein-swift/documentation/testing/): run the code with a fake.

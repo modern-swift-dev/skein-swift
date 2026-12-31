@@ -105,7 +105,7 @@ struct SessionDetails: View {
 - The scope is created on the first update that finds an application, and stays open across re-renders, tab switches and navigation pushes. It begins closing when the owning view's identity ends, and its disposers run asynchronously.
 - Use `.skeinScope(_:id:seeding:as:qualifier:)` to place an existing service in the scope when it is created. The seed is captured once.
 - Each view owns its own scope: view-owned scopes never conflict with each other or with scopes created directly from the application, even with the same kind and ID. If the `id` changes while the view keeps its identity, the original scope is kept; use `.id(...)` to replace it.
-- Apply `.skeinApplication(_:)` outside `.skeinScope(_:id:)`, that is, after it. In the other order the scope finds no application, and wrappers resolving `in:` it fail with ``SkeinSwiftUIError/missingApplication``.
+- Apply `.skeinApplication(_:)` outside `.skeinScope(_:id:)`, that is, after it. In the other order the scope does not see that application. It uses one from further up, or, when there is none, wrappers resolving `in:` it fail with ``SkeinSwiftUIError/missingApplication``.
 - Apply `.skeinScope` to a `NavigationStack`, not to the content inside it: pushed destinations inherit the environment of the stack, not that of the view that pushed them.
 - Nested `.skeinScope` modifiers of the same kind follow nearest-value-wins behavior.
 - A wrapper resolving `in:` a kind with no surrounding modifier fails with ``SkeinSwiftUIError/missingScope(scope:)``, which is retried once the scope appears. If creating the scope throws, the wrapper fails with ``SkeinSwiftUIError/scopeCreationFailed(scope:underlying:)``, which is kept until `.id(...)` gives the view a new identity.

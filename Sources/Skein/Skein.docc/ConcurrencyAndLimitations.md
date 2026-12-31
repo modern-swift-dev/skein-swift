@@ -48,7 +48,7 @@ let counters = module {
     single((any Counter).self, provider: { _ in PlainCounter() })
 }
 
-// Throws SkeinError.bindingIsolationMismatch:
+// Throws a SkeinResolutionError whose underlying error is SkeinError.bindingIsolationMismatch:
 // let counter = try await application.actorGet((any Counter & Sendable).self)
 ```
 
